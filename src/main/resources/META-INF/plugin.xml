@@ -1,0 +1,18 @@
+<idea-plugin>
+    <id>dev.changetreestats</id>
+    <name>Change Tree Stats</name>
+    <version>${version}</version>
+    <vendor>Change Tree Stats contributors</vendor>
+    <description>Added and deleted line counts in VCS change trees and beside locally changed files in Project.</description>
+    <idea-version since-build="263" until-build="263.*"/>
+    <depends>com.intellij.modules.platform</depends>
+    <depends>com.intellij.platform.vcs</depends>
+    <depends>Git4Idea</depends>
+    <extensions defaultExtensionNs="com.intellij">
+        <postStartupActivity implementation="dev.changetreestats.PluginStartup"/>
+        <projectViewNodeDecorator implementation="dev.changetreestats.ProjectFileDecorator"/>
+        <applicationConfigurable id="dev.changetreestats" displayName="Change Tree Stats"
+                                 parentId="project.propVCSSupport.Mappings"
+                                 instance="dev.changetreestats.StatsConfigurable"/>
+    </extensions>
+</idea-plugin>

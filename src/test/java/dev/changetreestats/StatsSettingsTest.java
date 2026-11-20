@@ -1,0 +1,33 @@
+package dev.changetreestats;
+
+import com.intellij.util.xmlb.XmlSerializer;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class StatsSettingsTest {
+    @Test
+    void restoresSavedOptionsIntoTheSettingsUsedByOpenViews() {
+        var settings = new StatsSettings();
+        var current = settings.getState();
+        var saved = new StatsSettings.Options();
+        saved.disabledViews.add(StatsView.COMMIT);
+        saved.showZeroCounts = false;
+        saved.addedRgb = 0x042B9C;
+        saved.deletedRgb = 0x7406AF;
+
+        // Exercise the same XML boundary as a restart of the IDE.
+        var xml = XmlSerializer.serialize(saved);
+        settings.loadState(XmlSerializer.deserialize(xml, StatsSettings.Options.class));
+
+        assertFalse(current.shows(StatsView.COMMIT));
+        assertFalse(current.showZeroCounts);
+        assertTrue(current.shows(StatsView.COMPARE));
+        assertTrue(current.showFolderTotals);
+        assertFalse(current.useCustomColors);
+        assertEquals(0x042B9C, current.addedRgb);
+        assertEquals(0x7406AF, current.deletedRgb);
+    }
+}

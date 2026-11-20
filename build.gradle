@@ -1,0 +1,70 @@
+plugins {
+    id 'java'
+}
+
+version = '0.1.0'
+
+repositories {
+    mavenCentral()
+}
+
+def ideHome = providers.gradleProperty('ideHome')
+    .orElse(providers.environmentVariable('PHPSTORM_HOME'))
+
+// Compile against the same platform and bundled Git plugin that will load the ZIP.
+def platform = files(ideHome.map { home ->
+    ['lib', 'plugins/platform-vcs-plugin/lib', 'plugins/vcs-git/lib'].collect { directory ->
+        fileTree("${home}/${directory}") {
+            include '**/*.jar'
+        }
+    }
+})
+
+dependencies {
+    compileOnly platform
+    testImplementation platform
+    testImplementation 'org.junit.jupiter:junit-jupiter:6.1.3'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:6.1.3'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 21
+    options.encoding = 'UTF-8'
+
+    doFirst {
+        if (!ideHome.present) {
+            throw new GradleException('Set PHPSTORM_HOME to the installed IDE directory containing lib/.')
+        }
+    }
+}
+
+def pluginVersion = version.toString()
+
+processResources {
+    inputs.property('version', pluginVersion)
+    filesMatching('META-INF/plugin.xml') {
+        expand(version: pluginVersion)
+    }
+}
+
+jar {
+    from('LICENSE') {
+        into 'META-INF'
+    }
+}
+
+tasks.register('pluginZip', Zip) {
+    from(jar) {
+        into "${project.name}/lib"
+    }
+    destinationDirectory = layout.buildDirectory.dir('distributions')
+}
+
+assemble.dependsOn pluginZip
+
+test {
+    useJUnitPlatform()
+    systemProperty 'java.awt.headless', 'true'
+    // Swing renderer tests need the same module access as the IDE.
+    jvmArgs '--add-opens=java.desktop/javax.swing=ALL-UNNAMED'
+}

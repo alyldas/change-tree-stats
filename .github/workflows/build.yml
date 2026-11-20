@@ -1,0 +1,75 @@
+name: Build and release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Prepare PhpStorm SDK
+        shell: bash
+        run: |
+          ide="$RUNNER_TEMP/phpstorm"
+          mkdir -p "$ide"
+          curl --fail --location --retry 3 https://download.jetbrains.com/webide/PhpStorm-2026.3.tar.gz \
+            | tar -xz -C "$ide" --strip-components=1
+          echo "PHPSTORM_HOME=$ide" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$ide/jbr" >> "$GITHUB_ENV"
+
+      - name: Test and build plugin
+        run: ./gradlew --no-daemon build
+
+      - name: Verify the ZIP against PhpStorm
+        shell: bash
+        env:
+          VERIFIER_VERSION: '1.411'
+        run: |
+          tool="$RUNNER_TEMP/plugin-verifier.jar"
+          reports="$RUNNER_TEMP/verification"
+          curl --fail --location --retry 3 --output "$tool" \
+            "https://repo.maven.apache.org/maven2/org/jetbrains/intellij/plugins/verifier-cli/$VERIFIER_VERSION/verifier-cli-$VERIFIER_VERSION-all.jar"
+          "$JAVA_HOME/bin/java" -Xmx2g -jar "$tool" check-plugin build/distributions/*.zip \
+            "$PHPSTORM_HOME" -offline -verification-reports-dir "$reports"
+          grep -Eq '^Compatible(\.|$)' "$reports"/PS-*/plugins/dev.changetreestats/*/verification-verdict.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: plugin
+          path: build/distributions/*.zip
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: plugin
+          path: dist
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          zip="dist/change-tree-stats-${GITHUB_REF_NAME#v}.zip"
+          test -f "$zip"
+          gh release create "$GITHUB_REF_NAME" "$zip" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
