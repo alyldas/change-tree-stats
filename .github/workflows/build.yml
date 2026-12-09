@@ -41,7 +41,13 @@ jobs:
             "https://repo.maven.apache.org/maven2/org/jetbrains/intellij/plugins/verifier-cli/$VERIFIER_VERSION/verifier-cli-$VERIFIER_VERSION-all.jar"
           "$JAVA_HOME/bin/java" -Xmx2g -jar "$tool" check-plugin build/distributions/*.zip \
             "$PHPSTORM_HOME" -offline -verification-reports-dir "$reports"
-          grep -Eq '^Compatible(\.|$)' "$reports"/PS-*/plugins/dev.changetreestats/*/verification-verdict.txt
+          for report in "$reports"/PS-*/plugins/dev.changetreestats/*; do
+            grep -Eq '^Compatible(\.|$)' "$report/verification-verdict.txt"
+            if [[ -s "$report/internal-api-usages.txt" ]]; then
+              cat "$report/internal-api-usages.txt"
+              exit 1
+            fi
+          done
 
       - uses: actions/upload-artifact@v7
         with:

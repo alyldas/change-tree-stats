@@ -5,11 +5,11 @@ import com.intellij.openapi.progress.ProgressIndicator;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vcs.FilePath;
 import com.intellij.openapi.vcs.changes.Change;
+import com.intellij.openapi.vcs.changes.ChangeViewDiffRequestProcessor;
 import com.intellij.openapi.vcs.changes.ContentRevision;
 import com.intellij.openapi.vcs.changes.CurrentContentRevision;
 import com.intellij.openapi.vcs.changes.savedPatches.SavedPatchesProvider;
 import com.intellij.openapi.vcs.changes.shelf.ShelvedChange;
-import com.intellij.openapi.vcs.changes.shelf.ShelvedWrapper;
 import com.intellij.openapi.vcs.changes.ui.ChangesBrowserNode;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.vcsUtil.VcsUtil;
@@ -61,13 +61,15 @@ final class TreeSnapshot {
     private void capture(ChangesBrowserNode<?> node, int parentIndex, boolean insideUnversionedGroup) {
         Object value = node.getUserObject();
         boolean unversioned = insideUnversionedGroup || value == ChangesBrowserNode.UNVERSIONED_FILES_TAG;
-        Change change = resolveChange(value);
+        Object payload = value instanceof ChangeViewDiffRequestProcessor.Wrapper wrapper
+                ? wrapper.getUserObject() : value;
+        ShelvedChange shelf = payload instanceof ShelvedChange shelved ? shelved : null;
+        Change change = shelf == null ? resolveChange(value) : null;
         ContentRevision before = change == null ? null : change.getBeforeRevision();
         ContentRevision after = change == null ? null : change.getAfterRevision();
         if (change == null && unversioned && node.isLeaf()) {
             after = unversionedFile(value);
         }
-        ShelvedChange shelf = value instanceof ShelvedWrapper wrapper ? wrapper.getShelvedChange() : null;
 
         rememberLocalPath(before);
         rememberLocalPath(after);
@@ -117,7 +119,7 @@ final class TreeSnapshot {
                 default -> null;
             };
         }
-        if (value instanceof SavedPatchesProvider.ChangeObject saved && !(value instanceof ShelvedWrapper)) {
+        if (value instanceof SavedPatchesProvider.ChangeObject saved) {
             return saved.asChange();
         }
         return null;
