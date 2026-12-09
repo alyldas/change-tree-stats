@@ -9,13 +9,16 @@ import java.util.Map;
 import javax.swing.JTree;
 import javax.swing.SwingUtilities;
 import javax.swing.tree.TreeCellRenderer;
+import javax.swing.tree.DefaultTreeModel;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RendererBindingTest {
     private final JTree tree = new JTree();
@@ -33,7 +36,7 @@ class RendererBindingTest {
     private void bind() {
         options.useCustomColors = true;
         tree.setCellRenderer(nativeRenderer);
-        binding = new RendererBinding(tree, renderer -> renderer == nativeRenderer);
+        binding = new RendererBinding(tree, renderer -> renderer == nativeRenderer, this::update);
     }
 
     private void update() {
@@ -54,6 +57,7 @@ class RendererBindingTest {
                     var other = new OtherRenderer(tree);
                     if (alreadyInstalled) {
                         other.install();
+                        assertFalse(binding.canDecorate());
                     }
                     tree.addPropertyChangeListener(JTree.CELL_RENDERER_PROPERTY, other);
 
@@ -61,11 +65,37 @@ class RendererBindingTest {
                     update();
 
                     assertSame(other, tree.getCellRenderer());
+                    assertFalse(binding.canDecorate());
                     assertEquals("file  other", render());
                     binding.close();
                     assertSame(other, tree.getCellRenderer());
                     assertEquals("file  other", render());
                 });
+    }
+
+    @Test
+    void updatesRowWidthWithoutReplacingRendererOrSelection() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            bind();
+            tree.setModel(new DefaultTreeModel(node));
+            tree.setRootVisible(true);
+            tree.setSize(600, 100);
+            update();
+            tree.setSelectionRow(0);
+            var renderer = tree.getCellRenderer();
+            var selection = tree.getSelectionPath();
+            var width = tree.getRowBounds(0).width;
+
+            binding.update(Map.of(node, new LineStats(123456, 765432)), options);
+
+            assertSame(renderer, tree.getCellRenderer());
+            assertEquals(selection, tree.getSelectionPath());
+            assertTrue(tree.getRowBounds(0).width > width);
+            assertEquals("file  +123456 −765432", render());
+            update();
+            assertEquals(width, tree.getRowBounds(0).width);
+            binding.close();
+        });
     }
 
     @Test
@@ -84,6 +114,7 @@ class RendererBindingTest {
         SwingUtilities.invokeAndWait(
                 () -> {
                     assertInstanceOf(StatsRenderer.class, tree.getCellRenderer());
+                    assertTrue(binding.canDecorate());
                     assertEquals("file  +2 −1", render());
                     binding.close();
                     assertSame(nativeRenderer, tree.getCellRenderer());

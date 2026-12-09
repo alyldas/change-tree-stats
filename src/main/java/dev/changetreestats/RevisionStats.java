@@ -21,11 +21,11 @@ final class RevisionStats {
 
         try {
             String left = content(before);
-            String right = content(after);
-            if (isUnavailableOrBinary(left) || isUnavailableOrBinary(right)) {
+            if (isUnavailableOrBinary(left)) {
                 return null;
             }
-            return LineStats.compare(left, right);
+            String right = content(after);
+            return isUnavailableOrBinary(right) ? null : LineStats.compare(left, right);
         } catch (VcsException | IOException | FilesTooBigForDiffException unavailable) {
             // The IDE can show a file whose historical or staged content is unavailable.
             return null;
