@@ -2,13 +2,14 @@ package dev.changetreestats;
 
 import com.intellij.dvcs.ui.CompareBranchesDiffPanel;
 import com.intellij.ide.DataManager;
-import com.intellij.openapi.vcs.changes.savedPatches.SavedPatchesChangesBrowser;
 import com.intellij.openapi.vcs.changes.shelf.ShelvedChangesViewManager;
 import com.intellij.openapi.vcs.changes.ui.ChangesTree;
+import com.intellij.openapi.vcs.changes.ui.ChangesViewContentManager;
 import com.intellij.openapi.wm.ToolWindowId;
 import com.intellij.openapi.wm.ToolWindowManager;
-import com.intellij.vcs.log.ui.frame.VcsLogChangesBrowser;
+import com.intellij.vcs.log.VcsLogDataKeys;
 import git4idea.index.ui.GitStageTree;
+import git4idea.stash.ui.GitStashContentProvider;
 import javax.swing.SwingUtilities;
 
 /** Locations available in Settings. Tool windows and dialogs sometimes contain the same tree class. */
@@ -35,14 +36,16 @@ public enum StatsView {
         if (SwingUtilities.getAncestorOfClass(CompareBranchesDiffPanel.class, tree) != null) {
             return COMPARE;
         }
-        if (SwingUtilities.getAncestorOfClass(VcsLogChangesBrowser.class, tree) != null) {
+        var context = DataManager.getInstance().getDataContext(tree);
+        if (VcsLogDataKeys.VCS_LOG_UI.getData(context) != null) {
             return LOG;
         }
-        if (SwingUtilities.getAncestorOfClass(SavedPatchesChangesBrowser.class, tree) != null) {
+        if (ShelvedChangesViewManager.SHELVED_CHANGES_TREE.getData(context) == tree) {
             return SHELF;
         }
-        var context = DataManager.getInstance().getDataContext(tree);
-        if (ShelvedChangesViewManager.SHELVED_CHANGES_TREE.getData(context) == tree) {
+        var stashes = ChangesViewContentManager.getInstance(tree.getProject())
+                .findContent(GitStashContentProvider.TAB_NAME);
+        if (stashes != null && SwingUtilities.isDescendingFrom(tree, stashes.getComponent())) {
             return SHELF;
         }
         var windows = ToolWindowManager.getInstance(tree.getProject());
