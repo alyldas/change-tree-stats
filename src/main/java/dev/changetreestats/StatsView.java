@@ -4,6 +4,7 @@ import com.intellij.dvcs.ui.CompareBranchesDiffPanel;
 import com.intellij.ide.DataManager;
 import com.intellij.openapi.vcs.changes.shelf.ShelvedChangesViewManager;
 import com.intellij.openapi.vcs.changes.ui.ChangesTree;
+import com.intellij.openapi.vcs.changes.ui.ChangesTreeCellRenderer;
 import com.intellij.openapi.vcs.changes.ui.ChangesViewContentManager;
 import com.intellij.openapi.wm.ToolWindowId;
 import com.intellij.openapi.wm.ToolWindowManager;
@@ -11,6 +12,7 @@ import com.intellij.vcs.log.VcsLogDataKeys;
 import git4idea.index.ui.GitStageTree;
 import git4idea.stash.ui.GitStashContentProvider;
 import javax.swing.SwingUtilities;
+import javax.swing.tree.TreeCellRenderer;
 
 /** Locations available in Settings. Tool windows and dialogs sometimes contain the same tree class. */
 public enum StatsView {
@@ -27,6 +29,14 @@ public enum StatsView {
 
     StatsView(String label) {
         this.label = label;
+    }
+
+    boolean acceptsRenderer(TreeCellRenderer renderer) {
+        if (renderer instanceof ChangesTreeCellRenderer) {
+            return true;
+        }
+        var review = MergeRequestSupport.forView(this);
+        return review != null && review.isReviewRenderer(renderer);
     }
 
     static StatsView forTree(ChangesTree tree) {
@@ -49,7 +59,7 @@ public enum StatsView {
             return SHELF;
         }
         var windows = ToolWindowManager.getInstance(tree.getProject());
-        if (containsTree(windows, "Merge Requests", tree)) {
+        if (containsTree(windows, "Merge Requests", tree) && MergeRequestSupport.EP.hasAnyExtensions()) {
             return GITLAB_MERGE_REQUESTS;
         }
         if (containsTree(windows, ToolWindowId.COMMIT, tree)) {

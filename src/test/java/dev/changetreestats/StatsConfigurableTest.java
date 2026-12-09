@@ -16,8 +16,9 @@ class StatsConfigurableTest {
     void switchingPalettesPreservesBothSwatchesUntilReset() throws Exception {
         SwingUtilities.invokeAndWait(
                 () -> {
-                    var options = new StatsSettings.Options();
-                    var settings = new StatsConfigurable(options);
+                    var service = new StatsSettings();
+                    var options = service.getState();
+                    var settings = new StatsConfigurable(service);
                     var page = settings.createComponent();
                     var palette =
                             UIUtil.findComponentsOfType(page, ComboBox.class).stream()

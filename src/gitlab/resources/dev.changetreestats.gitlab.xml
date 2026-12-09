@@ -1,0 +1,11 @@
+<idea-plugin>
+    <dependencies>
+        <plugin id="org.jetbrains.plugins.gitlab"/>
+        <plugin id="Git4Idea"/>
+        <module name="intellij.platform.collaborationTools"/>
+        <module name="intellij.platform.collaborationTools.shared"/>
+    </dependencies>
+    <extensions defaultExtensionNs="dev.changetreestats">
+        <mergeRequestSupport implementation="dev.changetreestats.gitlab.GitLabMergeRequestSupport"/>
+    </extensions>
+</idea-plugin>

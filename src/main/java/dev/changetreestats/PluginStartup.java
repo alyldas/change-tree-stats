@@ -12,7 +12,7 @@ public final class PluginStartup implements ProjectActivity {
     public Object execute(Project project, Continuation<? super Unit> continuation) {
         ApplicationManager.getApplication()
                 .invokeLater(
-                        () -> project.getService(TreeTracker.class).settingsChanged(), project.getDisposed());
+                        () -> project.getService(TreeTracker.class).attachVisibleTrees(), project.getDisposed());
         return Unit.INSTANCE;
     }
 }

@@ -62,6 +62,10 @@ final class StatsRenderer implements TreeCellRenderer {
         return cell;
     }
 
+    Map<ChangesBrowserNode<?>, LineStats> rows() {
+        return totals;
+    }
+
     void release() {
         totals = Map.of();
         lastCell = null;

@@ -18,6 +18,63 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 class TreeSnapshotTest {
     @Test
+    void preservesCommitTotalsWhileRefreshingASkippedDirectoryBesideATextFile() {
+        var docs = new LocalFilePath("/docs", true);
+        var yaml = new WorkingText("/back/common/tests/acceptance.suite.yml");
+        yaml.text = "one\ntwo\n";
+        var file = new Node<>(new Change(null, yaml));
+        var tests = new Node<>("back/common/tests");
+        tests.add(file);
+        var repo = new Node<>("market-backend");
+        repo.add(tests);
+        var directory = new Node<>(new Change(null, new SimpleContentRevision("", docs, "before")));
+        repo.add(directory);
+        var changes = ChangesBrowserNode.createRoot();
+        changes.add(repo);
+        var previous = new TreeSnapshot(null, changes, StatsView.COMMIT)
+                .calculate(new EmptyProgressIndicator(ModalityState.nonModal()), null, Set.of());
+
+        repo.remove(directory);
+        directory = new Node<>(new Change(null, new SimpleContentRevision("", docs, "after")));
+        repo.add(directory);
+        var restored = new TreeSnapshot(null, changes, StatsView.COMMIT).restore(previous.files());
+        var expected = new LineStats(2, 0);
+        assertEquals(expected, restored.get(file));
+        assertEquals(expected, restored.get(tests));
+        assertEquals(expected, restored.get(repo));
+        assertEquals(expected, restored.get(changes));
+        assertNull(restored.get(directory));
+        assertEquals(1, yaml.reads);
+    }
+
+    @Test
+    void keepsDistinctRowsWithTheSameKeyAndWaitsForTheirOwnCountsAfterRebuild() {
+        var file = new WorkingText("/same.txt");
+        var other = new WorkingText("/same.txt");
+        other.text = "one\ntwo\nthree\n";
+        var first = new Node<>(new Change(null, file));
+        var second = new Node<>(new Change(null, other));
+        var root = ChangesBrowserNode.createRoot();
+        root.add(first);
+        var progress = new EmptyProgressIndicator(ModalityState.nonModal());
+        var single = new TreeSnapshot(null, root, StatsView.COMMIT);
+        var saved = single.calculate(progress, null, Set.of());
+
+        root.add(second);
+        var multiple = new TreeSnapshot(null, root, StatsView.COMMIT);
+        var preview = multiple.restore(saved.files());
+        assertNull(preview.get(first));
+        assertNull(preview.get(second));
+        assertNull(preview.get(root));
+
+        var current = multiple.calculate(progress, null, Set.of());
+        assertEquals(new LineStats(1, 0), current.rows().get(first));
+        assertEquals(new LineStats(3, 0), current.rows().get(second));
+        assertEquals(new LineStats(4, 0), current.rows().get(root));
+        assertNull(single.restore(current.files()).get(first));
+    }
+
+    @Test
     void skipsReadingTheOtherSideOfABinaryRevision() {
         var binary = new WorkingText("/sample.txt");
         binary.text = "a\0b";

@@ -1,6 +1,5 @@
 package dev.changetreestats;
 
-import com.intellij.openapi.vcs.FilePath;
 import com.intellij.openapi.vcs.VcsException;
 import com.intellij.openapi.vcs.changes.BinaryContentRevision;
 import com.intellij.openapi.vcs.changes.ContentRevision;
@@ -8,6 +7,7 @@ import com.intellij.openapi.vcs.changes.CurrentContentRevision;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.openapi.vfs.limits.FileSizeLimit;
 import com.intellij.util.diff.FilesTooBigForDiffException;
+import git4idea.diff.GitSubmoduleContentRevision;
 import java.io.IOException;
 
 /** Reads the two sides of an IDE comparison on a worker thread. */
@@ -45,6 +45,9 @@ final class RevisionStats {
         if (revision == null) {
             return false;
         }
+        if (hasNoText(revision)) {
+            return true;
+        }
         if (revision instanceof CurrentContentRevision current) {
             VirtualFile file = current.getVirtualFile();
             if (file != null
@@ -52,9 +55,13 @@ final class RevisionStats {
                 return true;
             }
         }
-        FilePath file = revision.getFile();
+        return revision.getFile().getFileType().isBinary();
+    }
+
+    // These can be identified on the EDT without opening a file or resolving a revision.
+    static boolean hasNoText(ContentRevision revision) {
         return revision instanceof BinaryContentRevision
-                || file.isDirectory()
-                || file.getFileType().isBinary();
+                || revision instanceof GitSubmoduleContentRevision
+                || revision != null && revision.getFile().isDirectory();
     }
 }

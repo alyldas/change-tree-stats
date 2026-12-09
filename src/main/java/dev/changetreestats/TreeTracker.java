@@ -1,6 +1,5 @@
 package dev.changetreestats;
 
-import com.intellij.ide.projectView.ProjectView;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.components.Service;
@@ -18,9 +17,11 @@ import com.intellij.openapi.vfs.newvfs.BulkFileListener;
 import com.intellij.openapi.vfs.newvfs.events.VFileContentChangeEvent;
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent;
 import com.intellij.util.ui.UIUtil;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 import javax.swing.SwingUtilities;
 
@@ -29,7 +30,7 @@ import javax.swing.SwingUtilities;
 public final class TreeTracker implements Disposable, DocumentListener, BulkFileListener {
     private final Project project;
     private final Map<ChangesTree, TreeBinding> bindings = new IdentityHashMap<>();
-    private final Map<ChangesTree, Map<TreeSnapshot.FileKey, LineStats>> hiddenCounts = new WeakHashMap<>();
+    private final Map<ChangesTree, Map<TreeChange.Key, LineStats>> hiddenCounts = new WeakHashMap<>();
     private Disposable editListeners;
 
     public TreeTracker(Project project) {
@@ -40,7 +41,11 @@ public final class TreeTracker implements Disposable, DocumentListener, BulkFile
         connection.subscribe(StatsSettings.Listener.TOPIC, this::settingsChanged);
         connection.subscribe(
                 EditorColorsManager.TOPIC,
-                scheme -> app.invokeLater(this::refreshColors, project.getDisposed()));
+                scheme -> app.invokeLater(() -> {
+                    if (!StatsSettings.options().useCustomColors) {
+                        refreshPresentation(StatsSettings.options().shows(StatsView.PROJECT));
+                    }
+                }, project.getDisposed()));
     }
 
     private void listenForEdits() {
@@ -54,16 +59,20 @@ public final class TreeTracker implements Disposable, DocumentListener, BulkFile
     public void documentChanged(DocumentEvent event) {
         VirtualFile file = FileDocumentManager.getInstance().getFile(event.getDocument());
         if (file != null) {
-            fileChanged(file.getPath());
+            filesChanged(Set.of(file.getPath()));
         }
     }
 
     @Override
     public void after(List<? extends VFileEvent> events) {
+        Set<String> paths = new HashSet<>();
         for (var event : events) {
             if (event instanceof VFileContentChangeEvent) {
-                fileChanged(event.getPath());
+                paths.add(event.getPath());
             }
+        }
+        if (!paths.isEmpty()) {
+            filesChanged(paths);
         }
     }
 
@@ -97,28 +106,29 @@ public final class TreeTracker implements Disposable, DocumentListener, BulkFile
         }
     }
 
-    void settingsChanged() {
+    void attachVisibleTrees() {
         WindowTrees.forEachShowing(project, this::update);
-        refreshColors();
     }
 
-    private void refreshColors() {
+    private void settingsChanged(boolean projectRowsChanged) {
+        attachVisibleTrees();
+        refreshPresentation(projectRowsChanged);
+    }
+
+    private void refreshPresentation(boolean projectRowsChanged) {
         bindings.values().forEach(TreeBinding::updatePresentation);
-        var files = project.getServiceIfCreated(ProjectFileStats.class);
-        if (files != null) {
-            files.refreshView();
-        } else if (project.getServiceIfCreated(ProjectView.class) != null) {
-            ProjectView.getInstance(project).refresh();
+        if (projectRowsChanged) {
+            ProjectFileStats.refreshView(project);
         }
     }
 
-    private void fileChanged(String path) {
+    private void filesChanged(Set<String> paths) {
         if (!SwingUtilities.isEventDispatchThread()) {
-            ApplicationManager.getApplication().invokeLater(() -> fileChanged(path), project.getDisposed());
+            ApplicationManager.getApplication().invokeLater(() -> filesChanged(paths), project.getDisposed());
             return;
         }
         for (TreeBinding binding : bindings.values()) {
-            binding.fileChanged(path);
+            binding.filesChanged(paths);
         }
     }
 

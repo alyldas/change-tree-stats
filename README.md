@@ -12,6 +12,8 @@ Download the plugin ZIP from a GitHub release. In PhpStorm, choose **Settings â†
 
 ## Views
 
+Git is required. GitLab is optional. When GitLab is enabled, the plugin also shows line counts in Merge Requests. Commit, Git Log and the other Git views work with GitLab disabled.
+
 | View | What the counts represent |
 | --- | --- |
 | Project | Local changes to tracked files, relative to their VCS base. |
@@ -23,7 +25,7 @@ Download the plugin ZIP from a GitHub release. In PhpStorm, choose **Settings â†
 | Shelf and Stashes | Added and removed lines in each shelf patch, or changes saved in the selected stash. |
 | Other VCS change trees | Files and groups in native change trees, including those displayed in dialogs. |
 
-Folder totals include collapsed descendants. Binary files, partial previews and unavailable revisions are skipped. Three-way staging conflicts have no single pair of revisions and receive no count. The plugin supports the local Swing VCS trees. Remote Development uses separate frontend models. When another plugin owns a tree's renderer, it keeps control of that tree.
+Folder totals include collapsed descendants. Directories, Git submodule pointers, binary files, partial previews and unavailable revisions contribute no lines. Three-way staging conflicts have no single pair of revisions and receive no count. The plugin supports the local Swing VCS trees. Remote Development uses separate frontend models. When another plugin owns a tree's renderer, it keeps control of that tree.
 
 ## Settings
 
@@ -38,9 +40,10 @@ Content is read in the background. A replacement counts as one deletion and one 
 ## How the counts reach a row
 
 [TreeBinding](src/main/java/dev/changetreestats/TreeBinding.java) captures the visible tree on the UI thread.
-[TreeSnapshot](src/main/java/dev/changetreestats/TreeSnapshot.java) compares the displayed revisions in the background and adds each childâ€™s counts to its parent.
+[TreeChange](src/main/java/dev/changetreestats/TreeChange.java) identifies the comparison for each file.
+[TreeSnapshot](src/main/java/dev/changetreestats/TreeSnapshot.java) counts its lines in the background and adds each childâ€™s counts to its parent.
 A file edit refreshes the affected leaves. A replacement tree starts a new snapshot because the IDE may have changed either side of the comparison.
-When a view reopens or its rows are rebuilt, matching files keep their last counts until the comparison finishes. Folder totals reappear once every comparable child is accounted for.
+When a view reopens or its rows are rebuilt, uniquely matching files keep their last counts until the comparison finishes. Folder totals reappear once every comparable child is accounted for.
 
 [ShelfPatches](src/main/java/dev/changetreestats/ShelfPatches.java) indexes each shelf patch once per calculation.
 The [Project view](src/main/java/dev/changetreestats/ProjectFileStats.java) requests individual file counts as its rows are rendered, including changes in unsaved documents.

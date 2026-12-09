@@ -1,12 +1,10 @@
 package dev.changetreestats;
 
-import com.intellij.collaboration.ui.codereview.CodeReviewProgressRenderer;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.progress.EmptyProgressIndicator;
 import com.intellij.openapi.progress.ProgressManager;
 import com.intellij.openapi.vcs.changes.ui.ChangesBrowserNode;
 import com.intellij.openapi.vcs.changes.ui.ChangesTree;
-import com.intellij.openapi.vcs.changes.ui.ChangesTreeCellRenderer;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
 import java.util.HashSet;
@@ -28,26 +26,22 @@ final class TreeBinding implements TreeModelListener {
     private final Set<String> changedPaths = new HashSet<>();
 
     private TreeSnapshot snapshot;
-    private Map<ChangesBrowserNode<?>, LineStats> totals;
-    private Map<TreeSnapshot.FileKey, LineStats> lastFiles;
+    private Map<ChangesBrowserNode<?>, LineStats> confirmedRows;
+    private Map<TreeChange.Key, LineStats> lastFiles;
     private EmptyProgressIndicator job;
     private boolean modelRefreshQueued;
 
-    TreeBinding(ChangesTree tree, StatsView view, Map<TreeSnapshot.FileKey, LineStats> lastFiles) {
+    TreeBinding(ChangesTree tree, StatsView view, Map<TreeChange.Key, LineStats> lastFiles) {
         this.tree = tree;
         this.view = view;
         this.lastFiles = lastFiles;
-        presentation = new RendererBinding(
-                tree,
-                cell -> cell instanceof ChangesTreeCellRenderer
-                        || (view == StatsView.GITLAB_MERGE_REQUESTS && cell instanceof CodeReviewProgressRenderer),
-                () -> refresh(true));
+        presentation = new RendererBinding(tree, view::acceptsRenderer, () -> refreshModel(0));
         debounce.setRepeats(false);
         tree.addPropertyChangeListener("model", modelListener);
         if (tree.getModel() != null) {
             tree.getModel().addTreeModelListener(this);
         }
-        refresh(true);
+        refreshModel(0);
     }
 
     private void modelReplaced(PropertyChangeEvent event) {
@@ -57,20 +51,29 @@ final class TreeBinding implements TreeModelListener {
         if (event.getNewValue() instanceof TreeModel newModel) {
             newModel.addTreeModelListener(this);
         }
-        refresh(true);
+        refreshModel(0);
     }
 
-    void fileChanged(String path) {
-        if (snapshot != null && snapshot.includes(path)) {
-            changedPaths.add(path);
+    void filesChanged(Set<String> paths) {
+        if (snapshot == null) {
+            return;
+        }
+        boolean affected = false;
+        for (String path : paths) {
+            if (snapshot.includes(path)) {
+                changedPaths.add(path);
+                affected = true;
+            }
+        }
+        if (affected) {
             schedule(debounce.getDelay());
         }
     }
 
-    private void refresh(boolean immediate) {
+    private void refreshModel(int delay) {
         modelRefreshQueued = false;
         snapshot = null;
-        totals = null;
+        confirmedRows = null;
         changedPaths.clear();
         TreeModel model = tree.getModel();
         if (!presentation.canDecorate() || model == null || !(model.getRoot() instanceof ChangesBrowserNode<?> root)) {
@@ -79,8 +82,10 @@ final class TreeBinding implements TreeModelListener {
             return;
         }
         snapshot = new TreeSnapshot(tree.getProject(), root, view);
-        updatePresentation();
-        schedule(immediate ? 0 : debounce.getDelay());
+        if (!lastFiles.isEmpty()) {
+            presentation.update(snapshot.restore(lastFiles), StatsSettings.options());
+        }
+        schedule(delay);
     }
 
     private void queueModelRefresh() {
@@ -91,7 +96,7 @@ final class TreeBinding implements TreeModelListener {
         modelRefreshQueued = true;
         SwingUtilities.invokeLater(() -> {
             if (modelRefreshQueued) {
-                refresh(false);
+                refreshModel(debounce.getDelay());
             }
         });
     }
@@ -114,7 +119,7 @@ final class TreeBinding implements TreeModelListener {
             return;
         }
         TreeSnapshot input = snapshot;
-        var previous = totals;
+        var previous = confirmedRows;
         var paths = Set.copyOf(changedPaths);
         EmptyProgressIndicator progress = new EmptyProgressIndicator();
         job = progress;
@@ -132,24 +137,21 @@ final class TreeBinding implements TreeModelListener {
         if (job != progress) {
             return;
         }
-        totals = result.rows();
+        job = null;
+        confirmedRows = result.rows();
         // The IDE can install an empty loading model between two versions of the same tree.
-        if (!result.files().isEmpty()) {
+        if (snapshot.hasFiles()) {
             lastFiles = result.files();
         }
         changedPaths.clear();
-        updatePresentation();
+        presentation.update(confirmedRows, StatsSettings.options());
     }
 
     void updatePresentation() {
-        if (totals != null) {
-            presentation.update(totals, StatsSettings.options());
-        } else if (snapshot != null && !lastFiles.isEmpty()) {
-            presentation.update(snapshot.restore(lastFiles), StatsSettings.options());
-        }
+        presentation.refreshSettings(StatsSettings.options());
     }
 
-    Map<TreeSnapshot.FileKey, LineStats> close() {
+    Map<TreeChange.Key, LineStats> close() {
         modelRefreshQueued = false;
         debounce.stop();
         cancelJob();
@@ -178,6 +180,6 @@ final class TreeBinding implements TreeModelListener {
 
     @Override
     public void treeStructureChanged(TreeModelEvent event) {
-        refresh(false);
+        refreshModel(debounce.getDelay());
     }
 }
