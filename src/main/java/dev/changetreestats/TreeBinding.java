@@ -1,5 +1,6 @@
 package dev.changetreestats;
 
+import com.intellij.collaboration.ui.codereview.CodeReviewProgressRenderer;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.progress.EmptyProgressIndicator;
 import com.intellij.openapi.progress.ProgressManager;
@@ -19,6 +20,7 @@ import javax.swing.tree.TreeModel;
 /** Owns the calculation and renderer for one visible tree. Mutable fields belong to the EDT. */
 final class TreeBinding implements TreeModelListener {
     private final ChangesTree tree;
+    private final StatsView view;
     private final Timer debounce = new Timer(350, event -> calculate());
     private final RendererBinding presentation;
     private final PropertyChangeListener modelListener = this::modelReplaced;
@@ -28,9 +30,13 @@ final class TreeBinding implements TreeModelListener {
     private Map<ChangesBrowserNode<?>, LineStats> totals;
     private EmptyProgressIndicator job;
 
-    TreeBinding(ChangesTree tree) {
+    TreeBinding(ChangesTree tree, StatsView view) {
         this.tree = tree;
-        presentation = new RendererBinding(tree, cell -> cell instanceof ChangesTreeCellRenderer);
+        this.view = view;
+        presentation = new RendererBinding(
+                tree,
+                cell -> cell instanceof ChangesTreeCellRenderer
+                        || (view == StatsView.GITLAB_MERGE_REQUESTS && cell instanceof CodeReviewProgressRenderer));
         debounce.setRepeats(false);
         tree.addPropertyChangeListener("model", modelListener);
         if (tree.getModel() != null) {
@@ -80,7 +86,7 @@ final class TreeBinding implements TreeModelListener {
             return;
         }
         if (snapshot == null) {
-            snapshot = new TreeSnapshot(tree.getProject(), root);
+            snapshot = new TreeSnapshot(tree.getProject(), root, view);
         }
         TreeSnapshot input = snapshot;
         var previous = totals;

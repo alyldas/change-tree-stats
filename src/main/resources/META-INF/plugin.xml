@@ -8,6 +8,10 @@
     <depends>com.intellij.modules.platform</depends>
     <depends>com.intellij.platform.vcs</depends>
     <depends>Git4Idea</depends>
+    <dependencies>
+        <module name="intellij.platform.collaborationTools"/>
+        <module name="intellij.platform.collaborationTools.shared"/>
+    </dependencies>
     <extensions defaultExtensionNs="com.intellij">
         <postStartupActivity implementation="dev.changetreestats.PluginStartup"/>
         <projectViewNodeDecorator implementation="dev.changetreestats.ProjectFileDecorator"/>

@@ -77,11 +77,16 @@ public final class TreeTracker implements Disposable, DocumentListener, BulkFile
     }
 
     void update(ChangesTree tree) {
-        if (!tree.isShowing() || !StatsSettings.options().shows(StatsView.forTree(tree))) {
+        if (!tree.isShowing()) {
             detach(tree);
             return;
         }
-        bindings.computeIfAbsent(tree, TreeBinding::new);
+        StatsView view = StatsView.forTree(tree);
+        if (!StatsSettings.options().shows(view)) {
+            detach(tree);
+            return;
+        }
+        bindings.computeIfAbsent(tree, showingTree -> new TreeBinding(showingTree, view));
         if (editListeners == null) {
             listenForEdits();
         }

@@ -18,6 +18,7 @@ public enum StatsView {
     LOG("Git Log"),
     STAGING("Git staging area"),
     SHELF("Shelf and Stashes"),
+    GITLAB_MERGE_REQUESTS("GitLab Merge Requests"),
     OTHER("Other VCS change trees"),
     PROJECT("Project");
 
@@ -44,12 +45,18 @@ public enum StatsView {
         if (ShelvedChangesViewManager.SHELVED_CHANGES_TREE.getData(context) == tree) {
             return SHELF;
         }
-        var commit = ToolWindowManager.getInstance(tree.getProject()).getToolWindow(ToolWindowId.COMMIT);
-        if (commit != null
-                && commit.isVisible()
-                && SwingUtilities.isDescendingFrom(tree, commit.getComponent())) {
+        var windows = ToolWindowManager.getInstance(tree.getProject());
+        if (containsTree(windows, "Merge Requests", tree)) {
+            return GITLAB_MERGE_REQUESTS;
+        }
+        if (containsTree(windows, ToolWindowId.COMMIT, tree)) {
             return COMMIT;
         }
         return OTHER;
+    }
+
+    private static boolean containsTree(ToolWindowManager manager, String id, ChangesTree tree) {
+        var window = manager.getToolWindow(id);
+        return window != null && SwingUtilities.isDescendingFrom(tree, window.getComponent());
     }
 }

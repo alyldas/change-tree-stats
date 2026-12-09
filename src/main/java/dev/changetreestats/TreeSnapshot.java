@@ -1,5 +1,6 @@
 package dev.changetreestats;
 
+import com.intellij.collaboration.util.RefComparisonChange;
 import com.intellij.openapi.progress.ProgressIndicator;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vcs.FilePath;
@@ -12,6 +13,7 @@ import com.intellij.openapi.vcs.changes.shelf.ShelvedWrapper;
 import com.intellij.openapi.vcs.changes.ui.ChangesBrowserNode;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.vcsUtil.VcsUtil;
+import git4idea.changes.GitBranchComparisonResultKt;
 import git4idea.index.ContentVersion;
 import git4idea.index.GitStageDiffUtilKt;
 import git4idea.index.ui.GitFileStatusNode;
@@ -42,11 +44,13 @@ final class TreeSnapshot {
     }
 
     private final Project project;
+    private final StatsView view;
     private final List<Entry> entries = new ArrayList<>();
     private final Set<String> localPaths = new HashSet<>();
 
-    TreeSnapshot(Project project, ChangesBrowserNode<?> root) {
+    TreeSnapshot(Project project, ChangesBrowserNode<?> root, StatsView view) {
         this.project = project;
+        this.view = view;
         capture(root, -1, false);
     }
 
@@ -89,6 +93,9 @@ final class TreeSnapshot {
     private Change resolveChange(Object value) {
         if (value instanceof Change change) {
             return change;
+        }
+        if (view == StatsView.GITLAB_MERGE_REQUESTS && value instanceof RefComparisonChange reviewChange) {
+            return GitBranchComparisonResultKt.createVcsChange(reviewChange, project);
         }
         if (value instanceof GitFileStatusNode file) {
             // The index is the right side of a staged diff and the left side of an unstaged diff.
