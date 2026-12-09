@@ -1,0 +1,50 @@
+name: Build main branch and publish releases
+
+on:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+
+  release:
+    needs: build
+    if: github.ref_name == github.event.repository.default_branch && !github.event.created && !github.event.forced
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Identify the merged pull request
+        id: merge
+        shell: bash
+        run: |
+          numbers=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" |
+            jq -r --arg branch "$GITHUB_REF_NAME" --arg sha "$GITHUB_SHA" \
+              '.[] | select(.merged_at and .base.ref == $branch and .merge_commit_sha == $sha) | .number')
+          if [[ -n "$numbers" ]]; then
+            echo "merged=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.merge.outputs.merged == 'true'
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        if: steps.merge.outputs.merged == 'true'
+        with:
+          name: plugin
+          path: dist
+
+      - name: Publish the merged plugin version
+        if: steps.merge.outputs.merged == 'true'
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: bash .github/scripts/publish-release.sh

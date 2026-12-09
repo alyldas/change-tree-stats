@@ -58,7 +58,9 @@ On Linux the JDK is in `$PHPSTORM_HOME/jbr`. On Windows run `gradlew.bat build`.
 
 ## GitHub releases
 
-The [workflow](.github/workflows/build.yml) tests and builds pull requests and pushes to `main`, then checks the ZIP against PhpStorm with JetBrains Plugin Verifier. The job artifact contains the installable ZIP. To publish a release, set the version in [build.gradle](build.gradle) and push a matching tag, such as `v0.1.0`. The release job attaches that build's ZIP and generates release notes. It uses the repository's built-in token.
+The [build workflow](.github/workflows/build.yml) builds and verifies the plugin ZIP for pull requests and manual runs. The [release workflow](.github/workflows/release.yml) runs the same build on pushes to `main` or `master`.
+
+To publish a release, bump the version in [build.gradle](build.gradle) and merge the pull request into the default branch. After the merged commit passes verification, the workflow tags that commit, attaches its ZIP to the GitHub release and generates release notes. Direct pushes and manual tags do not publish releases.
 
 ## License
 
