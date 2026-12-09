@@ -30,6 +30,12 @@ final class RendererBinding implements PropertyChangeListener {
         return (installed != null && current == installed) || isNative.test(current);
     }
 
+    void refreshSettings(StatsSettings.Options options) {
+        if (installed != null) {
+            update(installed.rows(), options);
+        }
+    }
+
     void update(Map<ChangesBrowserNode<?>, LineStats> totals, StatsSettings.Options options) {
         if (closed || !canDecorate()) {
             return;

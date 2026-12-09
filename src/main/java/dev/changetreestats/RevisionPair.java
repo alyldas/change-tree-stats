@@ -5,7 +5,7 @@ import com.intellij.openapi.vcs.changes.CurrentContentRevision;
 import com.intellij.openapi.vcs.history.VcsRevisionNumber;
 
 /** Identifies the displayed comparison; working-tree and index content can still change. */
-record RevisionPair(Side before, Side after) {
+record RevisionPair(Side before, Side after) implements TreeChange.Key {
     private record Side(Class<?> kind, String path, Object revision) {
         static Side of(ContentRevision side) {
             if (side == null) {

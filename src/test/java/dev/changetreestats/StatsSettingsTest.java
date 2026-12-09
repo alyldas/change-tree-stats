@@ -9,6 +9,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StatsSettingsTest {
     @Test
+    void onlyVisibleProjectChangesRequireRefreshingProjectRows() {
+        var current = new StatsSettings.Options();
+        var next = new StatsSettings.Options();
+        next.disabledViews.add(StatsView.LOG);
+        next.showFolderTotals = false;
+        next.addedRgb = 0;
+        assertFalse(current.changesProjectRows(next));
+        next.useCustomColors = true;
+        assertTrue(current.changesProjectRows(next));
+        next.disabledViews.add(StatsView.PROJECT);
+        assertTrue(current.changesProjectRows(next));
+        current.disabledViews.add(StatsView.PROJECT);
+        assertFalse(current.changesProjectRows(next));
+    }
+
+    @Test
     void restoresSavedOptionsIntoTheSettingsUsedByOpenViews() {
         var settings = new StatsSettings();
         var current = settings.getState();

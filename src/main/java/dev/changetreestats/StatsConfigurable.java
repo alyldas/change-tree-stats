@@ -1,6 +1,5 @@
 package dev.changetreestats;
 
-import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.options.SearchableConfigurable;
 import com.intellij.openapi.ui.ComboBox;
 import com.intellij.ui.ColorPanel;
@@ -14,14 +13,12 @@ import java.awt.Color;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.util.EnumMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 
 public final class StatsConfigurable implements SearchableConfigurable {
-    private final StatsSettings.Options options;
+    private final StatsSettings settings;
     private final Map<StatsView, JBCheckBox> viewBoxes = new EnumMap<>(StatsView.class);
 
     private final ComboBox<String> detail =
@@ -35,11 +32,16 @@ public final class StatsConfigurable implements SearchableConfigurable {
     private final JPanel swatches = new JPanel(new FlowLayout(FlowLayout.LEADING, JBUI.scale(8), 0));
 
     public StatsConfigurable() {
-        this(StatsSettings.options());
+        this(StatsSettings.getInstance());
+        var gitLab = viewBoxes.get(StatsView.GITLAB_MERGE_REQUESTS);
+        if (!MergeRequestSupport.EP.hasAnyExtensions()) {
+            gitLab.setEnabled(false);
+            gitLab.setToolTipText("Requires the GitLab plugin");
+        }
     }
 
-    StatsConfigurable(StatsSettings.Options options) {
-        this.options = options;
+    StatsConfigurable(StatsSettings settings) {
+        this.settings = settings;
         for (var view : StatsView.values()) {
             viewBoxes.put(view, new JBCheckBox(view.label));
         }
@@ -94,16 +96,6 @@ public final class StatsConfigurable implements SearchableConfigurable {
         return new JBLabel(text, UIUtil.ComponentStyle.SMALL, UIUtil.FontColor.BRIGHTER);
     }
 
-    private Set<StatsView> disabledViews() {
-        Set<StatsView> disabled = new HashSet<>();
-        for (var entry : viewBoxes.entrySet()) {
-            if (!entry.getValue().isSelected()) {
-                disabled.add(entry.getKey());
-            }
-        }
-        return disabled;
-    }
-
     private boolean customColors() {
         return palette.getSelectedIndex() == 1;
     }
@@ -115,6 +107,7 @@ public final class StatsConfigurable implements SearchableConfigurable {
 
     @Override
     public void reset() {
+        var options = settings.getState();
         viewBoxes.forEach((view, box) -> box.setSelected(options.shows(view)));
 
         detail.setSelectedIndex(options.showFolderTotals ? 0 : 1);
@@ -127,25 +120,26 @@ public final class StatsConfigurable implements SearchableConfigurable {
 
     @Override
     public boolean isModified() {
-        return !disabledViews().equals(options.disabledViews)
-                || (detail.getSelectedIndex() == 0) != options.showFolderTotals
-                || zeros.isSelected() != options.showZeroCounts
-                || customColors() != options.useCustomColors
-                || !new Color(options.addedRgb).equals(added.getSelectedColor())
-                || !new Color(options.deletedRgb).equals(deleted.getSelectedColor());
+        return !settings.getState().sameAs(readForm());
     }
 
     @Override
     public void apply() {
-        options.disabledViews = disabledViews();
+        settings.loadState(readForm());
+    }
+
+    private StatsSettings.Options readForm() {
+        var options = new StatsSettings.Options();
+        viewBoxes.forEach((view, box) -> {
+            if (!box.isSelected()) {
+                options.disabledViews.add(view);
+            }
+        });
         options.showFolderTotals = detail.getSelectedIndex() == 0;
         options.showZeroCounts = zeros.isSelected();
         options.useCustomColors = customColors();
         options.addedRgb = added.getSelectedColor().getRGB() & 0xFFFFFF;
         options.deletedRgb = deleted.getSelectedColor().getRGB() & 0xFFFFFF;
-        ApplicationManager.getApplication()
-                .getMessageBus()
-                .syncPublisher(StatsSettings.Listener.TOPIC)
-                .settingsChanged();
+        return options;
     }
 }

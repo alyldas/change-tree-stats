@@ -158,7 +158,7 @@ public final class ProjectFileStats
     }
 
     private void updateRow(VirtualFile file) {
-        if (project.isDisposed() || !file.isValid()) {
+        if (project.isDisposed() || !file.isValid() || !StatsSettings.options().shows(StatsView.PROJECT)) {
             return;
         }
         var pane = ProjectView.getInstance(project).getCurrentProjectViewPane();
@@ -171,14 +171,19 @@ public final class ProjectFileStats
         }
     }
 
-    void refreshView() {
-        if (!StatsSettings.options().shows(StatsView.PROJECT)) {
-            clear();
+    static void refreshView(Project project) {
+        var stats = project.getServiceIfCreated(ProjectFileStats.class);
+        if (stats != null && !StatsSettings.options().shows(StatsView.PROJECT)) {
+            stats.clear();
         }
-        ProjectView.getInstance(project).refresh();
+        var view = project.getServiceIfCreated(ProjectView.class);
+        if (view != null) {
+            view.refresh();
+        }
     }
 
     private synchronized void clear() {
+        updates.cancelAllUpdates();
         entries.values().forEach(entry -> entry.progress.cancel());
         entries.clear();
     }
