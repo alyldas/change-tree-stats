@@ -18,6 +18,7 @@ Download the plugin ZIP from a GitHub release. In PhpStorm, choose **Settings �
 | Commit | Full file changes, independent of selected checkboxes or partial commit hunks. |
 | Compare with Working Tree | The two revisions displayed by the IDE. **Swap branches** reverses the counts. |
 | Git Log | Files changed in the selected comparison or commit. |
+| GitLab Merge Requests | Added and deleted lines for the whole merge request or the selected commit, using Git revisions available locally. |
 | Git staging area | HEAD → index under Staged, index → working tree under Unstaged. An untracked file is entirely added. |
 | Shelf and Stashes | Added and removed lines in each shelf patch, or changes saved in the selected stash. |
 | Other VCS change trees | Files and groups in native change trees, including those displayed in dialogs. |

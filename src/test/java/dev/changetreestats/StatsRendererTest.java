@@ -1,7 +1,10 @@
 package dev.changetreestats;
 
+import com.intellij.collaboration.ui.codereview.CodeReviewProgressRenderer;
+import com.intellij.collaboration.ui.codereview.NodeCodeReviewProgressState;
 import com.intellij.openapi.editor.colors.EditorColors;
 import com.intellij.openapi.vcs.changes.ui.ChangesBrowserNode;
+import com.intellij.ui.ColoredTreeCellRenderer;
 import com.intellij.ui.SimpleColoredComponent;
 import java.awt.Color;
 import java.util.Map;
@@ -9,6 +12,7 @@ import java.util.stream.Stream;
 import javax.swing.JCheckBox;
 import javax.swing.JPanel;
 import javax.swing.JTree;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -18,6 +22,30 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 class StatsRendererTest {
+    @Test
+    void appendsCountsInsideTheNativeReviewCell() {
+        var text = new ColoredTreeCellRenderer() {
+            @Override
+            public void customizeCellRenderer(
+                    JTree tree, Object node, boolean selected, boolean expanded, boolean leaf, int row, boolean focus) {
+                append("Orders.php");
+            }
+        };
+        var nativeRenderer = new CodeReviewProgressRenderer(
+                true, text, node -> false, node -> new NodeCodeReviewProgressState(false, false, 1));
+        var node = ChangesBrowserNode.createRoot();
+        var tree = new JTree();
+        var cell = nativeRenderer.getTreeCellRendererComponent(tree, node, false, false, true, 0, false);
+        var renderer = new StatsRenderer(
+                nativeRenderer, Map.of(node, new LineStats(5, 2)), true, true,
+                LineColors.resolve(new StatsSettings.Options(), key -> Color.BLACK));
+
+        var decorated = renderer.getTreeCellRendererComponent(tree, node, false, false, true, 0, false);
+
+        assertSame(cell, decorated);
+        assertEquals("Orders.php  +5 −2", text.getCharSequence(false).toString());
+    }
+
     static Stream<Arguments> palettes() {
         return Stream.of(
                 arguments("цвета темы", false, Color.CYAN, Color.MAGENTA),

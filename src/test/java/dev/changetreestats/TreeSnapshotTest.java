@@ -30,7 +30,7 @@ class TreeSnapshotTest {
         group.add(reverse);
 
         var progress = new EmptyProgressIndicator(ModalityState.nonModal());
-        var snapshot = new TreeSnapshot(null, root);
+        var snapshot = new TreeSnapshot(null, root, StatsView.COMPARE);
         var totals = snapshot.calculate(progress, null, Set.of());
 
         assertEquals(new LineStats(2, 1), totals.get(forward));
@@ -46,7 +46,7 @@ class TreeSnapshotTest {
         var root = ChangesBrowserNode.createRoot();
         root.add(new Node<>(new Change(null, edited)));
         root.add(new Node<>(new Change(null, other)));
-        var tree = new TreeSnapshot(null, root);
+        var tree = new TreeSnapshot(null, root, StatsView.COMMIT);
         var progress = new EmptyProgressIndicator(ModalityState.nonModal());
         var first = tree.calculate(progress, null, Set.of());
 

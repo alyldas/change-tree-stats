@@ -14,6 +14,7 @@ class StatsSettingsTest {
         var current = settings.getState();
         var saved = new StatsSettings.Options();
         saved.disabledViews.add(StatsView.COMMIT);
+        saved.disabledViews.add(StatsView.GITLAB_MERGE_REQUESTS);
         saved.showZeroCounts = false;
         saved.addedRgb = 0x042B9C;
         saved.deletedRgb = 0x7406AF;
@@ -23,6 +24,8 @@ class StatsSettingsTest {
         settings.loadState(XmlSerializer.deserialize(xml, StatsSettings.Options.class));
 
         assertFalse(current.shows(StatsView.COMMIT));
+        assertFalse(current.shows(StatsView.GITLAB_MERGE_REQUESTS));
+        assertTrue(current.shows(StatsView.OTHER));
         assertFalse(current.showZeroCounts);
         assertTrue(current.shows(StatsView.COMPARE));
         assertTrue(current.showFolderTotals);
