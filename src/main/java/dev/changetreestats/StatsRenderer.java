@@ -13,9 +13,9 @@ import javax.swing.tree.TreeCellRenderer;
 final class StatsRenderer implements TreeCellRenderer {
     final TreeCellRenderer delegate;
     private Map<ChangesBrowserNode<?>, LineStats> totals;
-    private final boolean showFolderTotals;
-    private final boolean showZeroCounts;
-    private final LineColors colors;
+    private boolean showFolderTotals;
+    private boolean showZeroCounts;
+    private LineColors colors;
     private Component lastCell;
     private SimpleColoredComponent label;
 
@@ -66,5 +66,24 @@ final class StatsRenderer implements TreeCellRenderer {
         totals = Map.of();
         lastCell = null;
         label = null;
+    }
+
+    boolean update(Map<ChangesBrowserNode<?>, LineStats> next, StatsSettings.Options options, LineColors colors) {
+        boolean layoutChanged = showFolderTotals != options.showFolderTotals
+                || showZeroCounts != options.showZeroCounts || !sameCounts(next);
+        totals = next;
+        showFolderTotals = options.showFolderTotals;
+        showZeroCounts = options.showZeroCounts;
+        this.colors = colors;
+        return layoutChanged;
+    }
+
+    private boolean sameCounts(Map<ChangesBrowserNode<?>, LineStats> next) {
+        if (next == totals) {
+            return true;
+        }
+        // The maps use node identity, but equal line totals have the same display width.
+        return next.size() == totals.size()
+                && next.entrySet().stream().allMatch(entry -> entry.getValue().equals(totals.get(entry.getKey())));
     }
 }

@@ -37,7 +37,11 @@ record LineStats(long added, long deleted) {
     }
 
     private static long lineCount(String text) {
-        return text.lines().count();
+        long lines = text.endsWith("\n") ? 0 : 1;
+        for (int end = text.indexOf('\n'); end >= 0; end = text.indexOf('\n', end + 1)) {
+            lines++;
+        }
+        return lines;
     }
 
     LineStats plus(LineStats other) {

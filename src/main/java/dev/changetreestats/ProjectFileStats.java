@@ -26,6 +26,7 @@ import com.intellij.util.ui.update.Update;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 
 /** Compute only requested Project rows; a newer revision or edit supersedes a pending result. */
@@ -34,6 +35,7 @@ public final class ProjectFileStats
         implements Disposable, DocumentListener, BulkFileListener, ChangeListListener {
     private static final class Entry {
         final Change change;
+        final RevisionPair comparison;
         final long fileStamp;
         final long documentStamp;
         final EmptyProgressIndicator progress = new EmptyProgressIndicator(ModalityState.nonModal());
@@ -41,6 +43,7 @@ public final class ProjectFileStats
 
         Entry(Change change, long fileStamp, long documentStamp) {
             this.change = change;
+            this.comparison = RevisionPair.of(change.getBeforeRevision(), change.getAfterRevision());
             this.fileStamp = fileStamp;
             this.documentStamp = documentStamp;
         }
@@ -95,10 +98,13 @@ public final class ProjectFileStats
             existing.progress.cancel();
         }
         Entry entry = new Entry(change, fileStamp, documentStamp);
+        if (existing != null && entry.comparison.equals(existing.comparison)) {
+            entry.result = existing.result;
+        }
         entries.put(file, entry);
         worker.execute(
                 () -> ProgressManager.getInstance().runProcess(() -> calculate(file, entry), entry.progress));
-        return null;
+        return entry.result;
     }
 
     private void calculate(VirtualFile file, Entry entry) {
@@ -107,14 +113,12 @@ public final class ProjectFileStats
                 RevisionStats.compare(entry.change.getBeforeRevision(), entry.change.getAfterRevision());
         synchronized (this) {
             // A newer request may have replaced this entry while the diff was running.
-            if (entries.get(file) != entry) {
+            if (entries.get(file) != entry || Objects.equals(entry.result, result)) {
                 return;
             }
             entry.result = result;
         }
-        if (result != null) {
-            refresh(file);
-        }
+        refresh(file);
     }
 
     private synchronized void fileChanged(VirtualFile file) {
@@ -133,14 +137,17 @@ public final class ProjectFileStats
         for (var cached : snapshot.entrySet()) {
             VirtualFile file = cached.getKey();
             Entry entry = cached.getValue();
-            if (file.isValid() && manager.getChange(file) == entry.change) {
+            Change current = file.isValid() ? manager.getChange(file) : null;
+            if (current == entry.change) {
                 continue;
             }
-            synchronized (this) {
-                if (!entries.remove(file, entry)) {
-                    continue;
+            if (current == null) {
+                synchronized (this) {
+                    if (!entries.remove(file, entry)) {
+                        continue;
+                    }
+                    entry.progress.cancel();
                 }
-                entry.progress.cancel();
             }
             refresh(file);
         }

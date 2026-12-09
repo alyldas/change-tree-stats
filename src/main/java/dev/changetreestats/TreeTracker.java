@@ -21,6 +21,7 @@ import com.intellij.util.ui.UIUtil;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 import javax.swing.SwingUtilities;
 
 /** Tracks visible VCS trees in one project. Edit listeners live as long as the last visible tree. */
@@ -28,6 +29,7 @@ import javax.swing.SwingUtilities;
 public final class TreeTracker implements Disposable, DocumentListener, BulkFileListener {
     private final Project project;
     private final Map<ChangesTree, TreeBinding> bindings = new IdentityHashMap<>();
+    private final Map<ChangesTree, Map<TreeSnapshot.FileKey, LineStats>> hiddenCounts = new WeakHashMap<>();
     private Disposable editListeners;
 
     public TreeTracker(Project project) {
@@ -68,7 +70,7 @@ public final class TreeTracker implements Disposable, DocumentListener, BulkFile
     private void detach(ChangesTree tree) {
         TreeBinding binding = bindings.remove(tree);
         if (binding != null) {
-            binding.close();
+            hiddenCounts.put(tree, binding.close());
         }
         if (bindings.isEmpty() && editListeners != null) {
             Disposer.dispose(editListeners);
@@ -84,9 +86,12 @@ public final class TreeTracker implements Disposable, DocumentListener, BulkFile
         StatsView view = StatsView.forTree(tree);
         if (!StatsSettings.options().shows(view)) {
             detach(tree);
+            hiddenCounts.remove(tree);
             return;
         }
-        bindings.computeIfAbsent(tree, showingTree -> new TreeBinding(showingTree, view));
+        bindings.computeIfAbsent(tree, showingTree ->
+                new TreeBinding(showingTree, view, hiddenCounts.getOrDefault(showingTree, Map.of())));
+        hiddenCounts.remove(tree);
         if (editListeners == null) {
             listenForEdits();
         }
@@ -119,6 +124,9 @@ public final class TreeTracker implements Disposable, DocumentListener, BulkFile
 
     @Override
     public void dispose() {
-        UIUtil.invokeAndWaitIfNeeded(() -> List.copyOf(bindings.keySet()).forEach(this::detach));
+        UIUtil.invokeAndWaitIfNeeded(() -> {
+            List.copyOf(bindings.keySet()).forEach(this::detach);
+            hiddenCounts.clear();
+        });
     }
 }

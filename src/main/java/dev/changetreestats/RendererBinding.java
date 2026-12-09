@@ -7,54 +7,59 @@ import java.util.Map;
 import java.util.function.Predicate;
 import javax.swing.JTree;
 import javax.swing.SwingUtilities;
+import javax.swing.plaf.basic.BasicTreeUI;
 import javax.swing.tree.TreeCellRenderer;
 
 /** Share the Swing renderer slot with the IDE and other plugins. All calls run on the EDT. */
 final class RendererBinding implements PropertyChangeListener {
     private final JTree tree;
     private final Predicate<TreeCellRenderer> isNative;
-    private Map<ChangesBrowserNode<?>, LineStats> totals;
-    private StatsSettings.Options options;
+    private final Runnable rendererChanged;
     private StatsRenderer installed;
     private boolean closed;
 
-    RendererBinding(JTree tree, Predicate<TreeCellRenderer> isNative) {
+    RendererBinding(JTree tree, Predicate<TreeCellRenderer> isNative, Runnable rendererChanged) {
         this.tree = tree;
         this.isNative = isNative;
+        this.rendererChanged = rendererChanged;
         tree.addPropertyChangeListener(JTree.CELL_RENDERER_PROPERTY, this);
     }
 
-    void update(Map<ChangesBrowserNode<?>, LineStats> totals, StatsSettings.Options options) {
-        this.totals = totals;
-        this.options = options;
-        install();
+    boolean canDecorate() {
+        var current = tree.getCellRenderer();
+        return (installed != null && current == installed) || isNative.test(current);
     }
 
-    private void install() {
-        if (closed || totals == null) {
+    void update(Map<ChangesBrowserNode<?>, LineStats> totals, StatsSettings.Options options) {
+        if (closed || !canDecorate()) {
             return;
         }
         TreeCellRenderer current = tree.getCellRenderer();
+        var colors = LineColors.from(options);
+        if (installed != null && current == installed) {
+            boolean layoutChanged = installed.update(totals, options, colors);
+            if (!layoutChanged) {
+                tree.repaint();
+                return;
+            }
+            if (tree.getUI() instanceof BasicTreeUI ui) {
+                // Refresh Swing's cached row widths while retaining the renderer and active selection.
+                ui.setLeftChildIndent(ui.getLeftChildIndent());
+                tree.repaint();
+                return;
+            }
+        }
         // Always unwrap our own renderer before installing its replacement.
         TreeCellRenderer base = current instanceof StatsRenderer previous ? previous.delegate : current;
-        if (!isNative.test(base)) {
-            return;
-        }
         // A new renderer invalidates Swing's cached row widths.
-        installed =
-                new StatsRenderer(
-                        base,
-                        totals,
-                        options.showFolderTotals,
-                        options.showZeroCounts,
-                        LineColors.from(options));
+        installed = new StatsRenderer(base, totals, options.showFolderTotals, options.showZeroCounts, colors);
         tree.setCellRenderer(installed);
     }
 
     @Override
     public void propertyChange(PropertyChangeEvent event) {
         TreeCellRenderer current = tree.getCellRenderer();
-        if (current == installed) {
+        if (installed != null && current == installed) {
             return;
         }
         if (installed != null) {
@@ -62,21 +67,22 @@ final class RendererBinding implements PropertyChangeListener {
             installed.release();
             installed = null;
         }
-        if (current instanceof StatsRenderer || isNative.test(current)) {
+        if (isNative.test(current)) {
             // Let every listener finish handling the replacement before touching the slot.
             SwingUtilities.invokeLater(
                     () -> {
                         if (!closed && tree.getCellRenderer() == current) {
-                            install();
+                            rendererChanged.run();
                         }
                     });
+        } else {
+            rendererChanged.run();
         }
     }
 
     void close() {
         closed = true;
         tree.removePropertyChangeListener(JTree.CELL_RENDERER_PROPERTY, this);
-        totals = null;
         if (installed != null) {
             installed.release();
             if (tree.getCellRenderer() == installed) {

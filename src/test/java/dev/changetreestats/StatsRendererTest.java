@@ -40,10 +40,11 @@ class StatsRendererTest {
                 nativeRenderer, Map.of(node, new LineStats(5, 2)), true, true,
                 LineColors.resolve(new StatsSettings.Options(), key -> Color.BLACK));
 
-        var decorated = renderer.getTreeCellRendererComponent(tree, node, false, false, true, 0, false);
-
-        assertSame(cell, decorated);
-        assertEquals("Orders.php  +5 −2", text.getCharSequence(false).toString());
+        for (boolean selected : new boolean[] {false, true, false}) {
+            var decorated = renderer.getTreeCellRendererComponent(tree, node, selected, false, true, 0, selected);
+            assertSame(cell, decorated);
+            assertEquals("Orders.php  +5 −2", text.getCharSequence(false).toString());
+        }
     }
 
     static Stream<Arguments> palettes() {

@@ -40,9 +40,12 @@ Content is read in the background. A replacement counts as one deletion and one 
 [TreeBinding](src/main/java/dev/changetreestats/TreeBinding.java) captures the visible tree on the UI thread.
 [TreeSnapshot](src/main/java/dev/changetreestats/TreeSnapshot.java) compares the displayed revisions in the background and adds each child’s counts to its parent.
 A file edit refreshes the affected leaves. A replacement tree starts a new snapshot because the IDE may have changed either side of the comparison.
+When a view reopens or its rows are rebuilt, matching files keep their last counts until the comparison finishes. Folder totals reappear once every comparable child is accounted for.
 
 [ShelfPatches](src/main/java/dev/changetreestats/ShelfPatches.java) indexes each shelf patch once per calculation.
 The [Project view](src/main/java/dev/changetreestats/ProjectFileStats.java) requests individual file counts as its rows are rendered, including changes in unsaved documents.
+
+On build 263, GitLab Merge Requests uses experimental APIs for the native review renderer and the selected Git revisions. Recheck that view when updating the supported IDE build.
 
 ## Build
 
