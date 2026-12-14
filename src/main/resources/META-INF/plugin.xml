@@ -1,9 +1,46 @@
-<idea-plugin>
+<idea-plugin url="https://github.com/alyldas/change-tree-stats">
     <id>dev.changetreestats</id>
     <name>Change Tree Stats</name>
     <version>${version}</version>
-    <vendor>Change Tree Stats contributors</vendor>
-    <description>Added and deleted line counts in VCS change trees and beside locally changed files in Project.</description>
+    <vendor url="https://github.com/alyldas">alyldas</vendor>
+    <description><![CDATA[
+        <p><b>See added and deleted lines at a glance.</b></p>
+        <p>Change Tree Stats shows line counts next to files and folders in your IDE.
+        Spot the largest changes and decide where to start your review before opening a diff.</p>
+
+        <p><b>Where it works</b></p>
+        <ul>
+            <li><b>Project</b> — see local changes to tracked files, including unsaved edits.</li>
+            <li><b>Commit</b> — see the full changes in each file, even when you select only part of it for a commit.</li>
+            <li><b>Git Log and Compare with Working Tree</b> — inspect a commit or compare a branch with your working tree.</li>
+            <li><b>GitLab Merge Requests</b> — review the entire merge request or a single commit.</li>
+            <li><b>Git Staging Area</b> — see staged and unstaged changes separately.</li>
+            <li><b>Shelf and Stashes</b> — check the size of saved changes before restoring them.</li>
+        </ul>
+
+        <p><b>Make it yours</b></p>
+        <ul>
+            <li>Show counts for files only or include folder totals in change trees, even for collapsed folders.</li>
+            <li>Choose which views display line counts.</li>
+            <li>Use your IDE’s color scheme or choose custom colors for additions and deletions.</li>
+            <li>Hide zero counts for a cleaner look.</li>
+        </ul>
+
+        <p>Line counts are calculated locally in the background.</p>
+        <p>Configure the plugin under <b>Settings → Version Control → Change Tree Stats</b>.</p>
+        <p>
+            <a href="https://github.com/alyldas/change-tree-stats#readme">Documentation</a> ·
+            <a href="https://github.com/alyldas/change-tree-stats/issues">Report an issue</a> ·
+            <a href="https://github.com/alyldas/change-tree-stats">Source code</a>
+        </p>
+    ]]></description>
+    <change-notes><![CDATA[
+        <ul>
+            <li>Added a dedicated plugin icon for light and dark themes.</li>
+            <li>Updated the plugin description with supported views and customization options.</li>
+            <li>Added links to documentation, source code, and issue tracking.</li>
+        </ul>
+    ]]></change-notes>
     <idea-version since-build="263" until-build="263.*"/>
     <depends>com.intellij.modules.platform</depends>
     <depends>com.intellij.platform.vcs</depends>

@@ -1,10 +1,13 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="src/main/resources/META-INF/pluginIcon_dark.svg">
+  <img align="right" src="src/main/resources/META-INF/pluginIcon.svg" width="80" height="80" alt="">
+</picture>
+
 # Change Tree Stats
 
 Change Tree Stats adds line counts to PhpStorm’s native VCS trees and to locally changed files in the Project view.
 
-    src              +12 −4
-      Parser.php     +10 −3
-      Result.php      +2 −1
+![Commit view with added and deleted line counts for each file, folder, and the entire changelist](docs/screenshots/commit.png)
 
 ## Install
 
@@ -25,6 +28,8 @@ Git is required. GitLab is optional. When GitLab is enabled, the plugin also sho
 | Shelf and Stashes | Added and removed lines in each shelf patch, or changes saved in the selected stash. |
 | Other VCS change trees | Files and groups in native change trees, including those displayed in dialogs. |
 
+![Project view with local line counts next to changed files](docs/screenshots/project.png)
+
 Folder totals include collapsed descendants. Directories, Git submodule pointers, binary files, partial previews and unavailable revisions contribute no lines. Three-way staging conflicts have no single pair of revisions and receive no count. The plugin supports the local Swing VCS trees. Remote Development uses separate frontend models. When another plugin owns a tree's renderer, it keeps control of that tree.
 
 ## Settings
@@ -34,6 +39,8 @@ Open **Settings → Version Control → Change Tree Stats**.
 - **Views** selects the locations independently.
 - **Counts** switches between files only and files with folder totals. Zero counts can be hidden.
 - **Colors** follows the editor color scheme’s added and deleted line markers by default. Select **Custom colors** to choose any two RGB colors. The initial swatches are green and red. Returning to the IDE palette preserves the custom pair.
+
+![Change Tree Stats settings for views, folder totals, zero counts, and custom colors](docs/screenshots/settings.png)
 
 Content is read in the background. A replacement counts as one deletion and one addition. LF and CRLF are equivalent. A missing final newline belongs to the last line.
 
