@@ -18,7 +18,9 @@ fi
 
 tag="v$version"
 zip="dist/change-tree-stats-$version.zip"
+notes="dist/change-tree-stats-$version.md"
 test -s "$zip"
+test -s "$notes"
 # A retry can reuse the same tag. Git rejects a tag pointing to a different commit.
 git push origin "$GITHUB_SHA:refs/tags/$tag"
 if published=$(gh release view "$tag" --json isDraft,assets \
@@ -27,7 +29,14 @@ if published=$(gh release view "$tag" --json isDraft,assets \
   # On a retry, only submit the ZIP that is already attached to this release.
   gh release download "$tag" --pattern "${zip##*/}" --output - | cmp - "$zip"
 else
-  gh release create "$tag" "$zip" --verify-tag --generate-notes
+  base="v$previous"
+  if ! git show-ref --verify --quiet "refs/tags/$base"; then
+    base="$BEFORE_SHA"
+  fi
+  {
+    cat "$notes"
+    printf '\n[Full changelog](%s/%s/compare/%s...%s)\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$base" "$tag"
+  } | gh release create "$tag" "$zip" --verify-tag --notes-file -
 fi
 
 echo "zip=$zip" >> "$GITHUB_OUTPUT"

@@ -4,7 +4,7 @@ plugins {
     id 'java'
 }
 
-version = '0.2.4'
+version = '0.2.5'
 
 repositories {
     mavenCentral()
@@ -47,7 +47,7 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 def pluginVersion = version.toString()
-def changeNotes = providers.fileContents(layout.projectDirectory.file('CHANGELOG.md')).asText.map { text ->
+def releaseEntries = providers.fileContents(layout.projectDirectory.file('CHANGELOG.md')).asText.map { text ->
     def heading = '## ' + pluginVersion
     def lines = text.readLines()*.trim()
     int start = lines.indexOf(heading)
@@ -62,7 +62,20 @@ def changeNotes = providers.fileContents(layout.projectDirectory.file('CHANGELOG
         throw new GradleException("Expected a non-empty list of '- ' entries under '${heading}' in CHANGELOG.md.")
     }
 
-    return entries.collect { "<li>${XmlUtil.escapeXml(it.substring(2).trim())}</li>" }.join('')
+    return entries
+}
+
+def changeNotes = releaseEntries.map { entries ->
+    entries.collect { "<li>${XmlUtil.escapeXml(it.substring(2).trim())}</li>" }.join('')
+}
+
+def releaseNotes = tasks.register('releaseNotes') {
+    def notes = layout.buildDirectory.file("distributions/${project.name}-${pluginVersion}.md")
+    inputs.property('entries', releaseEntries)
+    outputs.file(notes)
+    doLast {
+        notes.get().asFile.setText(releaseEntries.get().join('\n') + '\n', 'UTF-8')
+    }
 }
 
 processResources {
@@ -94,11 +107,25 @@ tasks.register('pluginZip', Zip) {
     destinationDirectory = layout.buildDirectory.dir('distributions')
 }
 
-assemble.dependsOn pluginZip
+assemble.dependsOn pluginZip, releaseNotes
 
-test {
+tasks.withType(Test).configureEach {
     useJUnitPlatform()
     systemProperty 'java.awt.headless', 'true'
     // Swing renderer tests need the same module access as the IDE.
     jvmArgs '--add-opens=java.desktop/javax.swing=ALL-UNNAMED'
+}
+
+test {
+    exclude '**/*Benchmark.class'
+}
+
+tasks.register('bench', Test) {
+    group = 'verification'
+    description = 'Measures tree updates and line comparisons with the local IDE SDK.'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    include '**/*Benchmark.class'
+    testLogging.showStandardStreams = true
+    outputs.upToDateWhen { false }
 }

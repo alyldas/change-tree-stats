@@ -27,8 +27,20 @@ jobs:
           echo "PHPSTORM_HOME=$ide" >> "$GITHUB_ENV"
           echo "JAVA_HOME=$ide/jbr" >> "$GITHUB_ENV"
 
-      - name: Test and build plugin
-        run: ./gradlew --no-daemon build
+      - name: Test, benchmark and build plugin
+        run: ./gradlew --no-daemon build bench
+
+      - name: Save test and benchmark results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmarks
+          path: |
+            build/reports/tests/test/
+            build/reports/tests/bench/
+            build/test-results/test/*.xml
+            build/test-results/bench/*.xml
+          if-no-files-found: warn
 
       - name: Verify the ZIP against PhpStorm
         shell: bash
@@ -52,5 +64,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: plugin
-          path: build/distributions/*.zip
+          path: |
+            build/distributions/*.zip
+            build/distributions/*.md
           if-no-files-found: error

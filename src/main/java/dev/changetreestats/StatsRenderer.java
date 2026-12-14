@@ -13,23 +13,17 @@ import javax.swing.tree.TreeCellRenderer;
 final class StatsRenderer implements TreeCellRenderer {
     final TreeCellRenderer delegate;
     private Map<ChangesBrowserNode<?>, LineStats> totals;
-    private boolean showFolderTotals;
-    private boolean showZeroCounts;
-    private LineColors colors;
+    private LineStyle style;
     private Component lastCell;
     private SimpleColoredComponent label;
 
     StatsRenderer(
             TreeCellRenderer delegate,
             Map<ChangesBrowserNode<?>, LineStats> totals,
-            boolean showFolderTotals,
-            boolean showZeroCounts,
-            LineColors colors) {
+            LineStyle style) {
         this.delegate = delegate;
         this.totals = totals;
-        this.showFolderTotals = showFolderTotals;
-        this.showZeroCounts = showZeroCounts;
-        this.colors = colors;
+        this.style = style;
     }
 
     @Override
@@ -44,20 +38,18 @@ final class StatsRenderer implements TreeCellRenderer {
         Component cell =
                 delegate.getTreeCellRendererComponent(tree, node, selected, expanded, leaf, row, focused);
         LineStats stats = totals.get(node);
-        if (stats == null || (!showFolderTotals && !leaf)) {
+        if (!style.visible(stats, leaf) || !(cell instanceof JComponent component)) {
             return cell;
         }
 
         // Swing usually reuses the same cell. Locate its text component only when it changes.
-        if (cell != lastCell && cell instanceof JComponent component) {
+        if (cell != lastCell) {
             lastCell = cell;
-            label =
-                    cell instanceof SimpleColoredComponent text
-                            ? text
-                            : UIUtil.findComponentOfType(component, SimpleColoredComponent.class);
+            label = cell instanceof SimpleColoredComponent text
+                    ? text : UIUtil.findComponentOfType(component, SimpleColoredComponent.class);
         }
-        if (cell == lastCell && label != null) {
-            stats.appendTo(label::append, colors, showZeroCounts);
+        if (label != null) {
+            style.append(stats, label::append);
         }
         return cell;
     }
@@ -72,17 +64,15 @@ final class StatsRenderer implements TreeCellRenderer {
         label = null;
     }
 
-    boolean update(Map<ChangesBrowserNode<?>, LineStats> next, StatsSettings.Options options, LineColors colors) {
-        boolean layoutChanged = showFolderTotals != options.showFolderTotals
-                || showZeroCounts != options.showZeroCounts || !sameCounts(next);
+    boolean update(Map<ChangesBrowserNode<?>, LineStats> next, LineStyle nextStyle) {
+        boolean layoutChanged = style.showFolderTotals() != nextStyle.showFolderTotals()
+                || style.showZeroCounts() != nextStyle.showZeroCounts();
         totals = next;
-        showFolderTotals = options.showFolderTotals;
-        showZeroCounts = options.showZeroCounts;
-        this.colors = colors;
+        style = nextStyle;
         return layoutChanged;
     }
 
-    private boolean sameCounts(Map<ChangesBrowserNode<?>, LineStats> next) {
+    boolean sameCounts(Map<ChangesBrowserNode<?>, LineStats> next) {
         if (next == totals) {
             return true;
         }
