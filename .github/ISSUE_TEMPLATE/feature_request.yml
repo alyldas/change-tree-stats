@@ -1,0 +1,22 @@
+name: Feature request
+description: Suggest a new view, setting, or improvement to Change Tree Stats.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Which IDE view or Git workflow are you using? What is difficult today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to see?
+      description: A small example of the file tree or the counts you expect is welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Describe any workarounds you have tried.

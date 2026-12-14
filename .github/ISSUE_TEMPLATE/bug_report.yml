@@ -1,0 +1,43 @@
+name: Bug report
+description: Report incorrect counts, missing statistics, or another problem.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For security issues, use **Security → Report a vulnerability**.
+        Remove private code, repository URLs, and credentials from examples and screenshots.
+  - type: input
+    id: environment
+    attributes:
+      label: IDE, build number, plugin version, and operating system
+      placeholder: PhpStorm 2026.3 (PS-263.x), Change Tree Stats 0.2.3, macOS
+    validations:
+      required: true
+  - type: input
+    id: view
+    attributes:
+      label: Affected view
+      placeholder: Commit, Project, Git Log, GitLab Merge Requests, or another view
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the file changes and the revisions, branch, or staging state you compared.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: For a counting issue, include the expected additions and deletions.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: Include the counts you saw or attach a screenshot of a small example.
+    validations:
+      required: true
