@@ -43,8 +43,28 @@ jobs:
           name: plugin
           path: dist
 
-      - name: Publish the merged plugin version
+      - name: Publish the GitHub release
+        id: release
         if: steps.merge.outputs.merged == 'true'
         env:
           BEFORE_SHA: ${{ github.event.before }}
         run: bash .github/scripts/publish-release.sh
+
+      - name: Submit the release ZIP to JetBrains Marketplace
+        if: steps.release.outputs.zip != ''
+        env:
+          PLUGIN_ZIP: ${{ steps.release.outputs.zip }}
+          MARKETPLACE_TOKEN: ${{ secrets.JETBRAINS_MARKETPLACE_TOKEN }}
+        shell: bash
+        run: |
+          : "${MARKETPLACE_TOKEN:?Set the JETBRAINS_MARKETPLACE_TOKEN repository secret}"
+          # A lost response can mean the submission is already under review.
+          status=$(curl --silent --show-error --max-time 120 \
+            --header @- --form pluginId=37198 --form "file=@$PLUGIN_ZIP" \
+            --output /dev/null --write-out '%{http_code}' \
+            https://plugins.jetbrains.com/api/updates/upload \
+            <<< "Authorization: Bearer $MARKETPLACE_TOKEN")
+          if [[ "$status" != 2?? ]]; then
+            echo "::error::JetBrains Marketplace rejected the upload (HTTP $status)."
+            exit 1
+          fi
