@@ -73,7 +73,9 @@ On Linux the JDK is in `$PHPSTORM_HOME/jbr`. On Windows run `gradlew.bat build`.
 
 The [build workflow](.github/workflows/build.yml) builds and verifies the plugin ZIP for pull requests and manual runs. The [release workflow](.github/workflows/release.yml) runs the same build on pushes to `main` or `master`.
 
-To publish a release, bump the version in [build.gradle](build.gradle) and merge the pull request into the default branch. After the merged commit passes verification, the workflow tags that commit, attaches its ZIP to the GitHub release and generates release notes. Direct pushes and manual tags do not publish releases.
+To prepare a release, bump the version in [build.gradle](build.gradle) and add a matching heading (for example, `## 0.2.4`) to [CHANGELOG.md](CHANGELOG.md). Write each change as a single plain-text line starting with `- `. Gradle uses only that section for **What's New** in the IDE and JetBrains Marketplace. The build fails if the section is missing, duplicated, or empty.
+
+After the pull request is merged into the default branch and the merged commit passes verification, the workflow tags that commit, attaches its ZIP to the GitHub release and generates GitHub release notes. Direct pushes and manual tags do not publish releases.
 
 The workflow then submits the same ZIP to the stable channel of Change Tree Stats (plugin ID `37198`) for JetBrains review. Before the first submission, generate a token in **JetBrains Marketplace → My Tokens** and store it as the `JETBRAINS_MARKETPLACE_TOKEN` repository secret under **Settings → Secrets and variables → Actions**.
 

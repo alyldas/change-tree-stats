@@ -34,13 +34,7 @@
             <a href="https://github.com/alyldas/change-tree-stats">Source code</a>
         </p>
     ]]></description>
-    <change-notes><![CDATA[
-        <ul>
-            <li>Added a dedicated plugin icon for light and dark themes.</li>
-            <li>Updated the plugin description with supported views and customization options.</li>
-            <li>Added links to documentation, source code, and issue tracking.</li>
-        </ul>
-    ]]></change-notes>
+    <change-notes><![CDATA[<ul>${changeNotes}</ul>]]></change-notes>
     <idea-version since-build="263" until-build="263.*"/>
     <depends>com.intellij.modules.platform</depends>
     <depends>com.intellij.platform.vcs</depends>

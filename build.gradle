@@ -1,3 +1,5 @@
+import groovy.xml.XmlUtil
+
 plugins {
     id 'java'
 }
@@ -45,11 +47,29 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 def pluginVersion = version.toString()
+def changeNotes = providers.fileContents(layout.projectDirectory.file('CHANGELOG.md')).asText.map { text ->
+    def heading = '## ' + pluginVersion
+    def lines = text.readLines()*.trim()
+    int start = lines.indexOf(heading)
+    if (start < 0 || start != lines.lastIndexOf(heading)) {
+        throw new GradleException("Expected exactly one '${heading}' heading in CHANGELOG.md.")
+    }
+
+    def entries = lines.drop(start + 1)
+        .takeWhile { !it.startsWith('## ') }
+        .findAll { !it.isEmpty() }
+    if (entries.isEmpty() || entries.any { !it.startsWith('- ') }) {
+        throw new GradleException("Expected a non-empty list of '- ' entries under '${heading}' in CHANGELOG.md.")
+    }
+
+    return entries.collect { "<li>${XmlUtil.escapeXml(it.substring(2).trim())}</li>" }.join('')
+}
 
 processResources {
     inputs.property('version', pluginVersion)
+    inputs.property('changeNotes', changeNotes)
     filesMatching('META-INF/plugin.xml') {
-        expand(version: pluginVersion)
+        expand(version: pluginVersion, changeNotes: changeNotes.get())
     }
 }
 
