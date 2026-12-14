@@ -24,6 +24,10 @@ git push origin "$GITHUB_SHA:refs/tags/$tag"
 if published=$(gh release view "$tag" --json isDraft,assets \
     --jq '{isDraft, files: [.assets[].name]}'); then
   jq -e --arg zip "${zip##*/}" '.isDraft == false and (.files | index($zip) != null)' <<< "$published"
+  # On a retry, only submit the ZIP that is already attached to this release.
+  gh release download "$tag" --pattern "${zip##*/}" --output - | cmp - "$zip"
 else
   gh release create "$tag" "$zip" --verify-tag --generate-notes
 fi
+
+echo "zip=$zip" >> "$GITHUB_OUTPUT"
