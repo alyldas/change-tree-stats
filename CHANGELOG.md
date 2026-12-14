@@ -1,0 +1,29 @@
+# Changelog
+
+## 0.2.4
+
+- Added a dedicated plugin icon for light and dark themes.
+- Updated the plugin description with supported views and customization options.
+- Added links to documentation, source code, and issue tracking.
+
+## 0.2.3
+
+- Stabilized line counts in the Commit view when the IDE rebuilds the change tree.
+- Made GitLab support optional so other Git views work with the GitLab plugin disabled.
+
+## 0.2.2
+
+- Kept file counts visible while reopened views refresh.
+- Reduced redundant diff calculations.
+
+## 0.2.1
+
+- Removed dependencies on internal IDE APIs in Git Log and Shelf.
+
+## 0.2.0
+
+- Added line counts for entire GitLab merge requests and individual commits.
+
+## 0.1.0
+
+- Added line counts to PhpStorm’s VCS change trees and locally changed files in the Project view.

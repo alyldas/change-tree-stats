@@ -19,4 +19,4 @@ Report suspected vulnerabilities through the [private reporting process](SECURIT
 5. Open a pull request against `main`. Explain the result and how you verified it.
 
 The `build` check must pass and review conversations must be resolved before the owner can squash and merge.
-Leave the plugin version unchanged unless the pull request is intended to [publish a release](README.md#github-releases).
+Leave the plugin version unchanged unless the pull request is intended to [publish a release](README.md#github-releases-and-jetbrains-marketplace).
