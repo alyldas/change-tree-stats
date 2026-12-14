@@ -18,10 +18,25 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 class StatsRendererTest {
+    @Test
+    void reusesOnlyTheCurrentStyle() {
+        var options = new StatsSettings.Options();
+        var initial = LineStyle.resolve(options, key -> Color.BLACK, null);
+        var same = LineStyle.resolve(options, key -> Color.BLACK, initial);
+        assertSame(initial, same);
+
+        var changed = LineStyle.resolve(options, key -> Color.RED, same);
+        assertEquals(Color.RED, changed.added().getFgColor());
+        options.showZeroCounts = false;
+        var hidden = LineStyle.resolve(options, key -> Color.RED, changed);
+        assertFalse(hidden.visible(new LineStats(0, 0), true));
+    }
+
     @Test
     void appendsCountsInsideTheNativeReviewCell() {
         var text = new ColoredTreeCellRenderer() {
@@ -37,8 +52,8 @@ class StatsRendererTest {
         var tree = new JTree();
         var cell = nativeRenderer.getTreeCellRendererComponent(tree, node, false, false, true, 0, false);
         var renderer = new StatsRenderer(
-                nativeRenderer, Map.of(node, new LineStats(5, 2)), true, true,
-                LineColors.resolve(new StatsSettings.Options(), key -> Color.BLACK));
+                nativeRenderer, Map.of(node, new LineStats(5, 2)),
+                LineStyle.resolve(new StatsSettings.Options(), key -> Color.BLACK, null));
 
         for (boolean selected : new boolean[] {false, true, false}) {
             var decorated = renderer.getTreeCellRendererComponent(tree, node, selected, false, true, 0, selected);
@@ -67,16 +82,14 @@ class StatsRendererTest {
                         Color.CYAN,
                         EditorColors.DELETED_LINES_COLOR,
                         Color.MAGENTA);
-        var colors = LineColors.resolve(options, scheme::get);
+        var style = LineStyle.resolve(options, scheme::get, null);
         var node = ChangesBrowserNode.createRoot();
         var label = new SimpleColoredComponent();
         var renderer =
                 new StatsRenderer(
                         (t, n, s, e, l, r, f) -> label,
                         Map.of(node, new LineStats(2, 4)),
-                        true,
-                        false,
-                        colors);
+                        style);
 
         renderer.getTreeCellRendererComponent(new JTree(), node, false, false, true, 0, false);
         var fragment = label.iterator();
@@ -102,6 +115,9 @@ class StatsRendererTest {
         var cell = new JPanel();
         cell.add(new JCheckBox());
         cell.add(label);
+        var options = new StatsSettings.Options();
+        options.showFolderTotals = folders;
+        options.showZeroCounts = zeros;
         var renderer =
                 new StatsRenderer(
                         (tree, value, selected, expanded, isLeaf, row, focus) -> {
@@ -110,9 +126,7 @@ class StatsRendererTest {
                             return cell;
                         },
                         Map.of(node, new LineStats(0, 4)),
-                        folders,
-                        zeros,
-                        LineColors.resolve(new StatsSettings.Options(), key -> Color.BLACK));
+                        LineStyle.resolve(options, key -> Color.BLACK, null));
 
         var component = renderer.getTreeCellRendererComponent(new JTree(), node, false, true, leaf, 0, false);
 

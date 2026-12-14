@@ -1,5 +1,6 @@
 package dev.changetreestats;
 
+import com.intellij.openapi.progress.ProgressIndicator;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vcs.FilePath;
 import com.intellij.openapi.vcs.changes.Change;
@@ -13,7 +14,6 @@ import com.intellij.vcsUtil.VcsUtil;
 import git4idea.index.ContentVersion;
 import git4idea.index.GitStageDiffUtilKt;
 import git4idea.index.ui.GitFileStatusNode;
-import java.util.Set;
 
 /** The comparison represented by one file in a native changes tree. */
 record TreeChange(ContentRevision before, ContentRevision after, Key key) {
@@ -62,15 +62,9 @@ record TreeChange(ContentRevision before, ContentRevision after, Key key) {
         };
     }
 
-    LineStats count(ShelfPatches shelves) {
-        return key instanceof ShelfKey shelf ? shelves.statsFor(shelf.change()) : RevisionStats.compare(before, after);
-    }
-
-    boolean affectedBy(Set<String> paths) {
-        return isEdited(before, paths) || isEdited(after, paths);
-    }
-
-    private static boolean isEdited(ContentRevision revision, Set<String> paths) {
-        return revision instanceof CurrentContentRevision && paths.contains(revision.getFile().getPath());
+    RevisionStats count(ShelfPatches shelves, ProgressIndicator progress, boolean refresh) {
+        return key instanceof ShelfKey shelf
+                ? RevisionStats.shelf(shelves.statsFor(shelf.change()))
+                : RevisionStats.compare(before, after, progress, refresh);
     }
 }

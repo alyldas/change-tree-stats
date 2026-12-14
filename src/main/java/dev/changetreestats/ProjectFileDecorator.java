@@ -11,6 +11,8 @@ import java.awt.Color;
 
 /** Adds counts to changed file rows. Package members and folder nodes share this extension point. */
 public final class ProjectFileDecorator implements ProjectViewNodeDecorator {
+    private volatile LineStyle lastStyle;
+
     @Override
     public void decorate(ProjectViewNode<?> node, PresentationData data) {
         var options = StatsSettings.options();
@@ -29,22 +31,18 @@ public final class ProjectFileDecorator implements ProjectViewNodeDecorator {
                 || !file.isValid()) {
             return;
         }
-        var change = ChangeListManager.getInstance(project).getChange(file);
-        if (change == null) {
-            return;
-        }
-        var stats = project.getService(ProjectFileStats.class).lookup(file, change);
-        if (stats == null || (!options.showZeroCounts && stats.added() == 0 && stats.deleted() == 0)) {
+        var row = project.getService(ProjectFileStats.class).lookup(
+                node, file, target -> ChangeListManager.getInstance(project).getChange(target));
+        if (row == null || row.counts() == null) {
             return;
         }
 
-        appendCounts(
-                data,
-                file.getPresentableName(),
-                change.getFileStatus().getColor(),
-                stats,
-                LineColors.from(options),
-                options.showZeroCounts);
+        var previous = lastStyle;
+        var style = LineStyle.from(options, previous);
+        if (style != previous) {
+            lastStyle = style;
+        }
+        appendCounts(data, file.getPresentableName(), row.change().getFileStatus().getColor(), row.counts(), style);
     }
 
     static void appendCounts(
@@ -52,8 +50,10 @@ public final class ProjectFileDecorator implements ProjectViewNodeDecorator {
             String fileName,
             Color statusColor,
             LineStats stats,
-            LineColors colors,
-            boolean zeros) {
+            LineStyle style) {
+        if (!style.visible(stats, true)) {
+            return;
+        }
         // Adding the first colored fragment replaces the IDE’s plain filename. Keep it as the prefix.
         if (data.getColoredText().isEmpty()) {
             var text = data.getPresentableText();
@@ -63,6 +63,6 @@ public final class ProjectFileDecorator implements ProjectViewNodeDecorator {
                     new SimpleTextAttributes(
                             SimpleTextAttributes.STYLE_PLAIN, color == null ? statusColor : color));
         }
-        stats.appendTo(data::addText, colors, zeros);
+        style.append(stats, data::addText);
     }
 }

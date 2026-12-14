@@ -34,20 +34,30 @@ public final class StatsSettings implements PersistentStateComponent<StatsSettin
                     && addedRgb == other.addedRgb && deletedRgb == other.deletedRgb;
         }
 
+        boolean changesTreeViews(Options other) {
+            for (var view : StatsView.values()) {
+                if (view != StatsView.PROJECT && shows(view) != other.shows(view)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         boolean changesProjectRows(Options other) {
-            if (shows(StatsView.PROJECT) != other.shows(StatsView.PROJECT)) {
+            boolean visible = shows(StatsView.PROJECT);
+            if (visible != other.shows(StatsView.PROJECT)) {
                 return true;
             }
-            return shows(StatsView.PROJECT) && (showZeroCounts != other.showZeroCounts
-                    || useCustomColors != other.useCustomColors
-                    || useCustomColors && (addedRgb != other.addedRgb || deletedRgb != other.deletedRgb));
+            boolean paletteChanged = useCustomColors != other.useCustomColors
+                    || useCustomColors && (addedRgb != other.addedRgb || deletedRgb != other.deletedRgb);
+            return visible && (showZeroCounts != other.showZeroCounts || paletteChanged);
         }
     }
 
     public interface Listener {
         Topic<Listener> TOPIC = Topic.create("Change tree statistics settings", Listener.class);
 
-        void settingsChanged(boolean projectRowsChanged);
+        void settingsChanged(boolean treeViewsChanged, boolean projectRowsChanged);
     }
 
     private final Options options = new Options();
@@ -71,12 +81,13 @@ public final class StatsSettings implements PersistentStateComponent<StatsSettin
         if (options.sameAs(state)) {
             return;
         }
+        boolean treeViewsChanged = options.changesTreeViews(state);
         boolean projectRowsChanged = options.changesProjectRows(state);
         XmlSerializerUtil.copyBean(state, options);
         if (initialized) {
             var app = ApplicationManager.getApplication();
             UIUtil.invokeLaterIfNeeded(() -> app.getMessageBus().syncPublisher(Listener.TOPIC)
-                    .settingsChanged(projectRowsChanged));
+                    .settingsChanged(treeViewsChanged, projectRowsChanged));
         }
     }
 

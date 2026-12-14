@@ -1,24 +1,39 @@
 package dev.changetreestats;
 
 import com.intellij.openapi.vcs.changes.ui.ChangesBrowserNode;
+import java.awt.FontMetrics;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Predicate;
 import javax.swing.JTree;
-import javax.swing.SwingUtilities;
-import javax.swing.plaf.basic.BasicTreeUI;
+import javax.swing.event.TreeModelEvent;
+import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.TreeCellRenderer;
 
 /** Share the Swing renderer slot with the IDE and other plugins. All calls run on the EDT. */
 final class RendererBinding implements PropertyChangeListener {
+    // DefaultTreeModel searches for each child's index. Bound the work on a large update.
+    private static final int MAX_ROW_EVENTS = 32;
+
     private final JTree tree;
     private final Predicate<TreeCellRenderer> isNative;
     private final Runnable rendererChanged;
+    private final StatsSettings.Options options;
+    private LineStyle style;
     private StatsRenderer installed;
+    private ChangesBrowserNode<?> resizing;
     private boolean closed;
 
-    RendererBinding(JTree tree, Predicate<TreeCellRenderer> isNative, Runnable rendererChanged) {
+    RendererBinding(
+            JTree tree,
+            Predicate<TreeCellRenderer> isNative,
+            StatsSettings.Options options,
+            Runnable rendererChanged) {
+        this.options = options;
         this.tree = tree;
         this.isNative = isNative;
         this.rendererChanged = rendererChanged;
@@ -30,35 +45,150 @@ final class RendererBinding implements PropertyChangeListener {
         return (installed != null && current == installed) || isNative.test(current);
     }
 
-    void refreshSettings(StatsSettings.Options options) {
+    void refreshSettings() {
         if (installed != null) {
-            update(installed.rows(), options);
+            update(installed.rows(), false);
         }
     }
 
-    void update(Map<ChangesBrowserNode<?>, LineStats> totals, StatsSettings.Options options) {
+    void preview(Map<ChangesBrowserNode<?>, LineStats> rows) {
+        if (installed != null && installed.sameCounts(rows)) {
+            installed.update(rows, style);
+            tree.repaint();
+        } else if (installed != null || !rows.isEmpty()) {
+            update(rows, true);
+        }
+    }
+
+    void childrenChanged(TreePreview preview) {
+        if (installed == null) {
+            preview(preview.rows());
+            return;
+        }
+        // Swing measures new children. The end of the batch repaints same-width totals.
+        resizeChangedRows(preview.previous(), false);
+    }
+
+    private boolean needsResize(ChangesBrowserNode<?> node, LineStats before, LineStats after, FontMetrics metrics) {
+        if (Objects.equals(before, after)) {
+            return false;
+        }
+        boolean leaf = node.isLeaf();
+        boolean visible = style.visible(after, leaf);
+        if (style.visible(before, leaf) != visible) {
+            return true;
+        }
+        return visible && (!sameWidth(metrics, before.added(), after.added())
+                || !sameWidth(metrics, before.deleted(), after.deleted()));
+    }
+
+    private boolean sameWidth(FontMetrics metrics, long before, long after) {
+        if (before == after) {
+            return true;
+        }
+        if (!style.showZeroCounts() && (before == 0 || after == 0)) {
+            return false;
+        }
+        return metrics.stringWidth(Long.toString(before)) == metrics.stringWidth(Long.toString(after));
+    }
+
+    void update(Map<ChangesBrowserNode<?>, LineStats> totals) {
+        update(totals, false);
+    }
+
+    boolean isResize(TreeModelEvent event, Object[] children) {
+        if (resizing == null) {
+            return false;
+        }
+        if (children == null || children.length == 0) {
+            return event.getTreePath().getLastPathComponent() == resizing;
+        }
+        return children.length == 1 && children[0] == resizing;
+    }
+
+    void rowsChanged(Map<ChangesBrowserNode<?>, LineStats> previous) {
+        if (installed != null && !previous.isEmpty()) {
+            resizeChangedRows(previous, false);
+            tree.repaint();
+        }
+    }
+
+    private void resizeChangedRows(Map<ChangesBrowserNode<?>, LineStats> previous, boolean full) {
+        var totals = installed.rows();
+        if (previous == totals) {
+            return;
+        }
+        var metrics = tree.getFontMetrics(tree.getFont());
+        List<ChangesBrowserNode<?>> rows = new ArrayList<>();
+        int retained = 0;
+        for (var entry : previous.entrySet()) {
+            var node = entry.getKey();
+            var after = totals.get(node);
+            if (after != null) {
+                retained++;
+            }
+            if (needsResize(node, entry.getValue(), after, metrics)) {
+                rows.add(node);
+                if (rows.size() > MAX_ROW_EVENTS) {
+                    break;
+                }
+            }
+        }
+        // Incremental updates already include new rows with a null previous value.
+        if (full && retained < totals.size() && rows.size() <= MAX_ROW_EVENTS) {
+            for (var entry : totals.entrySet()) {
+                var node = entry.getKey();
+                if (!previous.containsKey(node) && style.visible(entry.getValue(), node.isLeaf())) {
+                    rows.add(node);
+                    if (rows.size() > MAX_ROW_EVENTS) {
+                        break;
+                    }
+                }
+            }
+        }
+        resizeRows(rows);
+    }
+
+    private void resizeRows(List<ChangesBrowserNode<?>> rows) {
+        if (rows.isEmpty()) {
+            return;
+        }
+        if (rows.size() > MAX_ROW_EVENTS || !(tree.getModel() instanceof DefaultTreeModel model)) {
+            update(installed.rows(), true);
+            return;
+        }
+        // Invalidate only the measured widths of the affected rows in Swing's layout cache.
+        try {
+            for (var node : rows) {
+                resizing = node;
+                model.nodeChanged(node);
+            }
+        } finally {
+            resizing = null;
+        }
+    }
+
+    private void update(Map<ChangesBrowserNode<?>, LineStats> totals, boolean resetLayout) {
         if (closed || !canDecorate()) {
             return;
         }
-        TreeCellRenderer current = tree.getCellRenderer();
-        var colors = LineColors.from(options);
-        if (installed != null && current == installed) {
-            boolean layoutChanged = installed.update(totals, options, colors);
-            if (!layoutChanged) {
-                tree.repaint();
-                return;
-            }
-            if (tree.getUI() instanceof BasicTreeUI ui) {
-                // Refresh Swing's cached row widths while retaining the renderer and active selection.
-                ui.setLeftChildIndent(ui.getLeftChildIndent());
+        style = LineStyle.from(options, style);
+        if (installed != null && !resetLayout) {
+            var previous = installed.rows();
+            if (!installed.update(totals, style)) {
+                resizeChangedRows(previous, true);
                 tree.repaint();
                 return;
             }
         }
-        // Always unwrap our own renderer before installing its replacement.
-        TreeCellRenderer base = current instanceof StatsRenderer previous ? previous.delegate : current;
-        // A new renderer invalidates Swing's cached row widths.
-        installed = new StatsRenderer(base, totals, options.showFolderTotals, options.showZeroCounts, colors);
+
+        // Replacing the wrapper invalidates Swing's cached widths in one operation.
+        var current = tree.getCellRenderer();
+        var base = current instanceof StatsRenderer previous ? previous.delegate : current;
+        if (installed != null) {
+            installed.release();
+        }
+        installed = new StatsRenderer(base, totals, style);
         tree.setCellRenderer(installed);
     }
 
@@ -70,20 +200,16 @@ final class RendererBinding implements PropertyChangeListener {
         }
         if (installed != null) {
             // Another plugin may keep delegating to this object after taking over.
+            var rows = installed.rows();
             installed.release();
             installed = null;
+            if (isNative.test(current)) {
+                // A native renderer swap needs the existing counts before the first paint.
+                update(rows);
+                return;
+            }
         }
-        if (isNative.test(current)) {
-            // Let every listener finish handling the replacement before touching the slot.
-            SwingUtilities.invokeLater(
-                    () -> {
-                        if (!closed && tree.getCellRenderer() == current) {
-                            rendererChanged.run();
-                        }
-                    });
-        } else {
-            rendererChanged.run();
-        }
+        rendererChanged.run();
     }
 
     void close() {

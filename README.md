@@ -46,14 +46,22 @@ Content is read in the background. A replacement counts as one deletion and one 
 
 ## How the counts reach a row
 
-[TreeBinding](src/main/java/dev/changetreestats/TreeBinding.java) captures the visible tree on the UI thread.
+[TreeBinding](src/main/java/dev/changetreestats/TreeBinding.java) groups model events on the UI thread and captures the final tree once per batch.
 [TreeChange](src/main/java/dev/changetreestats/TreeChange.java) identifies the comparison for each file.
 [TreeSnapshot](src/main/java/dev/changetreestats/TreeSnapshot.java) counts its lines in the background and adds each child’s counts to its parent.
-A file edit refreshes the affected leaves. A replacement tree starts a new snapshot because the IDE may have changed either side of the comparison.
-When a view reopens or its rows are rebuilt, uniquely matching files keep their last counts until the comparison finishes. Folder totals reappear once every comparable child is accounted for.
+The worker indexes nodes before reading revisions. The UI thread groups early notifications and checks them against that index before displaying the result. A label update for a Git object with a known count needs no new read. Structural changes and ambiguous notifications still trigger a full snapshot.
+
+After the initial calculation, each affected row has its own 350 ms delay. [TreeCalculationQueue](src/main/java/dev/changetreestats/TreeCalculationQueue.java) limits each tree to two readers, even if an earlier read is still running after a model replacement or a tab has been hidden and reopened. A queued read gets a progress indicator only when it starts. Editing one file supersedes only that file’s pending result. The UI thread applies all ready rows and their ancestor totals together without waiting for slower files. Equal-width updates need only a repaint. If the IDE cancels a read, the previous counts stay visible during one delayed retry. A newer edit replaces that retry.
+
+[TreePreview](src/main/java/dev/changetreestats/TreePreview.java) checks the structure of each replacement model before Swing measures its rows. It restores counts for unique matches and hides incomplete folder totals. During a batch of insertions and removals it updates the affected branches and their ancestors. The final snapshot reuses the comparisons resolved for the preview. A replacement native renderer picks up the current counts before its first paint.
+[RowTotal](src/main/java/dev/changetreestats/RowTotal.java) accumulates counts for parent rows. Leaves use their file counts directly. During a refresh the previous counts stay visible while the worker retries an unavailable side once. A persistent failure leaves that file out of the total.
+Comparisons identified by full Git object IDs reuse their results. A model rebuild reads working files and the staging area again and retries unavailable revisions. For comparisons of at least 8,192 characters on each side, the diff can skip matching blocks of complete lines. Workers check for cancellation between revision reads, during line processing and on either side of the IDE diff call.
 
 [ShelfPatches](src/main/java/dev/changetreestats/ShelfPatches.java) indexes each shelf patch once per calculation.
-The [Project view](src/main/java/dev/changetreestats/ProjectFileStats.java) requests individual file counts as its rows are rendered, including changes in unsaved documents.
+[FileUpdates](src/main/java/dev/changetreestats/FileUpdates.java) shares document and file system listeners between visible change trees and cached Project rows. The last consumer releases both listeners.
+The [Project view](src/main/java/dev/changetreestats/ProjectFileStats.java) requests individual file counts as its rows are rendered, including changes in unsaved documents. It listens for VCS events before the first lookup. If an event interrupts that lookup, the plugin checks once more and defers further attempts to the UI queue.
+Repeated decorations reuse the change while the file and document stamps match and the file has not been invalidated. An update with known paths leaves other cached rows valid. A change list update checks affected files, including both paths of a rename. Broad invalidations and status changes without file details recheck the cache. New lookups and VCS updates can release entries after five minutes of inactivity once the IDE has released the corresponding nodes.
+A late VCS response cannot overwrite a newer check of the same file. If a query is interrupted, the next update retries only the unfinished files that still need a check. A temporarily unavailable revision can also be retried on the next update. Both views use [LineStyle](src/main/java/dev/changetreestats/LineStyle.java) for colors and zero counts.
 
 On build 263, GitLab Merge Requests uses experimental APIs for the native review renderer and the selected Git revisions. Recheck that view when updating the supported IDE build.
 
@@ -69,13 +77,21 @@ export JAVA_HOME="$PHPSTORM_HOME/jbr/Contents/Home"
 
 On Linux the JDK is in `$PHPSTORM_HOME/jbr`. On Windows run `gradlew.bat build`. The installable ZIP is in `build/distributions/`.
 
+## Performance and rendering
+
+Run `./gradlew build bench` with the same SDK for the complete check. The `test` task in `build` covers rendering, recovery and Project view updates. The separate `bench` task runs only benchmark classes. Open `build/reports/tests/test/index.html` and `build/reports/tests/bench/index.html` for the local reports. The build workflow saves both HTML reports and XML results in the `benchmarks` artifact.
+
+Headless Swing scenarios use the plugin’s timer and worker. They compare pixels during scrolling and measure the delay from the last edit to the first sampled frame with the new counts. The delay includes the 350 ms timer. For 1,000 row notifications, `median_us` covers the event handlers and `queued_us` includes the work queued on the UI thread before the timer fires. Assertions cover displayed results, revision reads, VCS queries and child lookups.
+
+The bulk edit benchmark tracks worker submissions, UI publications and sampled frames for 100, 1,000 and 5,000 local edits. It compares sampled pixels against a freshly rendered reference. A separate measurement records UI thread allocations from the end of event handling until the readers block on content for a 5,000-file batch. The tree benchmark measures bytes allocated for the preview, snapshot and background calculation on 1,000, 10,000 and 50,000 files for both cached Git revisions and working copies. The first row lookup after calculation is measured separately in nanoseconds and allocated bytes on the UI thread. The measurements exclude the IDE’s input nodes and do not measure retained heap. Compare times and allocation medians on the same machine and SDK.
+
 ## GitHub releases and JetBrains Marketplace
 
 The [build workflow](.github/workflows/build.yml) builds and verifies the plugin ZIP for pull requests and manual runs. The [release workflow](.github/workflows/release.yml) runs the same build on pushes to `main` or `master`.
 
-To prepare a release, bump the version in [build.gradle](build.gradle) and add a matching heading (for example, `## 0.2.4`) to [CHANGELOG.md](CHANGELOG.md). Write each change as a single plain-text line starting with `- `. Gradle uses only that section for **What's New** in the IDE and JetBrains Marketplace. The build fails if the section is missing, duplicated, or empty.
+To prepare a release, bump the version in [build.gradle](build.gradle) and add a matching heading (for example, `## 0.2.4`) to [CHANGELOG.md](CHANGELOG.md). Write each change as a single plain-text line starting with `- `. Gradle uses only that section for **What's New** in the IDE and JetBrains Marketplace and for the GitHub release notes saved beside the ZIP in `build/distributions/`. The build fails if the section is missing, duplicated, or empty.
 
-After the pull request is merged into the default branch and the merged commit passes verification, the workflow tags that commit, attaches its ZIP to the GitHub release and generates GitHub release notes. Direct pushes and manual tags do not publish releases.
+After the pull request is merged into the default branch and the merged commit passes verification, the workflow tags that commit, attaches its ZIP to the GitHub release and publishes the same list of changes with a comparison link. The comparison starts at the previous version tag or, if that tag is missing, the commit before the push. Direct pushes and manual tags do not publish releases.
 
 The workflow then submits the same ZIP to the stable channel of Change Tree Stats (plugin ID `37198`) for JetBrains review. Before the first submission, generate a token in **JetBrains Marketplace → My Tokens** and store it as the `JETBRAINS_MARKETPLACE_TOKEN` repository secret under **Settings → Secrets and variables → Actions**.
 

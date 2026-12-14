@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.5
+
+- Kept file and folder counts visible while editing, reopening tabs and refreshing large change trees.
+- Added one automatic retry when the IDE interrupts a line count.
+- Reduced background work for large edits and repeated Git comparisons.
+- Fixed missing or stale counts in the Project view when version control updates overlap.
+
 ## 0.2.4
 
 - Added a dedicated plugin icon for light and dark themes.

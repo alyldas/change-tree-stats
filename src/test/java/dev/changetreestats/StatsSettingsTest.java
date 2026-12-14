@@ -9,6 +9,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StatsSettingsTest {
     @Test
+    void onlyChangesInTreeVisibilityRequireScanningWindows() {
+        var current = new StatsSettings.Options();
+        var next = new StatsSettings.Options();
+        next.showZeroCounts = false;
+        next.showFolderTotals = false;
+        next.useCustomColors = true;
+        next.disabledViews.add(StatsView.PROJECT);
+        assertFalse(current.changesTreeViews(next));
+
+        next.disabledViews.add(StatsView.COMMIT);
+        assertTrue(current.changesTreeViews(next));
+        assertTrue(next.changesTreeViews(current));
+    }
+
+    @Test
     void onlyVisibleProjectChangesRequireRefreshingProjectRows() {
         var current = new StatsSettings.Options();
         var next = new StatsSettings.Options();
