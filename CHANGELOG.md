@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.6
+
+- Added counts of inserted and deleted lines to outgoing commits, files and folders in Push Commits.
+- Added a net line count for each repository once all outgoing commits have loaded.
+- Added separate settings for the commit and file trees in Push Commits.
+
 ## 0.2.5
 
 - Kept file and folder counts visible while editing, reopening tabs and refreshing large change trees.
