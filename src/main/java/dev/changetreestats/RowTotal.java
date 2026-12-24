@@ -1,7 +1,7 @@
 package dev.changetreestats;
 
-import com.intellij.openapi.vcs.changes.ui.ChangesBrowserNode;
 import java.util.Map;
+import java.util.Objects;
 
 /** Sum of comparable files, including real zeroes. Unresolved files temporarily hide the sum. */
 class RowTotal {
@@ -33,15 +33,18 @@ class RowTotal {
         return delta;
     }
 
-    LineStats counts() {
-        return missing == 0 ? sum : null;
+    boolean incomplete() {
+        return missing != 0;
     }
 
-    static void display(ChangesBrowserNode<?> node, LineStats counts,
-            Map<ChangesBrowserNode<?>, LineStats> rows, Map<ChangesBrowserNode<?>, LineStats> previous) {
+    LineStats counts() {
+        return incomplete() ? null : sum;
+    }
+
+    static <T> void display(T node, LineStats counts, Map<T, LineStats> rows, Map<T, LineStats> previous) {
         var before = counts == null ? rows.remove(node) : rows.put(node, counts);
         // Several edits may share an ancestor. Its original value can be absent.
-        if (previous != null && !previous.containsKey(node)) {
+        if (previous != null && !Objects.equals(before, counts) && !previous.containsKey(node)) {
             previous.put(node, before);
         }
     }

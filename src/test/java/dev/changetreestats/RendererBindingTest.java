@@ -71,7 +71,7 @@ class RendererBindingTest {
             tree.setModel(new DefaultTreeModel(node));
             var cached = Map.<TreeChange.Key, RevisionStats>of(RevisionPair.of(null, revision), RevisionStats.ready(new LineStats(2, 0)));
             var commit = new TreeBinding(tree, null, StatsView.COMMIT, cell -> cell == nativeRenderer,
-                    options, cached, new TreeCalculationQueue.Readers());
+                    options, cached, new TreeCalculationQueue.Readers(), null);
             try {
                 var reopened = paintTree();
                 assertEquals("file  +2 −0", render(node));

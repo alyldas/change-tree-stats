@@ -1,5 +1,6 @@
 package dev.changetreestats;
 
+import com.intellij.dvcs.push.ui.PushLog;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.components.Service;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import javax.swing.JTree;
 import javax.swing.SwingUtilities;
 
 /** Tracks visible VCS trees and retains previews for hidden tabs. */
@@ -19,9 +21,11 @@ import javax.swing.SwingUtilities;
 public final class TreeTracker implements Disposable {
     private final Project project;
     private final Map<ChangesTree, TreeBinding> bindings = new IdentityHashMap<>();
+    private final Map<ChangesTree, PushBinding> pushBindings = new IdentityHashMap<>();
+    private final Map<ChangesTree, PushCache> pushCaches = new IdentityHashMap<>();
     private final Map<ChangesTree, Map<TreeChange.Key, RevisionStats>> hiddenCounts = new WeakHashMap<>();
     // A hidden tree may still have readers blocked in a content provider.
-    private final Map<ChangesTree, TreeCalculationQueue.Readers> readers = new WeakHashMap<>();
+    private final Map<JTree, TreeCalculationQueue.Readers> readers = new WeakHashMap<>();
     private final FileUpdates updates;
 
     public TreeTracker(Project project) {
@@ -51,12 +55,30 @@ public final class TreeTracker implements Disposable {
     }
 
     void update(ChangesTree tree) {
+        // The files browser supplies the project and lifetime even when its own counts are off.
+        var push = tree.isShowing() ? (PushLog) SwingUtilities.getAncestorOfClass(PushLog.class, tree) : null;
+        var options = StatsSettings.options();
+        boolean commits = push != null && options.shows(StatsView.PUSH_COMMITS);
+        boolean files = push != null && options.shows(StatsView.PUSH_FILES);
+        var cache = commits || files ? pushCaches.computeIfAbsent(tree, unused -> new PushCache()) : null;
+        if (cache == null) {
+            pushCaches.remove(tree);
+        }
+        if (commits) {
+            pushBindings.computeIfAbsent(tree, unused -> new PushBinding(
+                    project, push.getTree(), options, readersFor(push.getTree()), cache));
+        } else {
+            var binding = pushBindings.remove(tree);
+            if (binding != null) {
+                binding.close();
+            }
+        }
         if (!tree.isShowing()) {
             detach(tree);
             return;
         }
-        StatsView view = StatsView.forTree(tree);
-        if (!StatsSettings.options().shows(view)) {
+        StatsView view = push == null ? StatsView.forTree(tree) : StatsView.PUSH_FILES;
+        if (!options.shows(view)) {
             detach(tree);
             hiddenCounts.remove(tree);
             return;
@@ -65,12 +87,15 @@ public final class TreeTracker implements Disposable {
             return;
         }
         var cached = hiddenCounts.getOrDefault(tree, Map.of());
-        var slots = readers.computeIfAbsent(tree, unused -> new TreeCalculationQueue.Readers());
-        bindings.put(tree, new TreeBinding(tree, view, cached, slots));
+        bindings.put(tree, new TreeBinding(tree, view, cached, readersFor(tree), cache));
         hiddenCounts.remove(tree);
         if (bindings.size() == 1) {
             updates.watchTrees(this::filesChanged);
         }
+    }
+
+    private TreeCalculationQueue.Readers readersFor(JTree tree) {
+        return readers.computeIfAbsent(tree, unused -> new TreeCalculationQueue.Readers());
     }
 
     void attachVisibleTrees() {
@@ -86,6 +111,7 @@ public final class TreeTracker implements Disposable {
 
     private void refreshPresentation(boolean projectRowsChanged) {
         bindings.values().forEach(TreeBinding::updatePresentation);
+        pushBindings.values().forEach(PushBinding::updatePresentation);
         if (projectRowsChanged) {
             ProjectFileStats.refreshView(project);
         }
@@ -105,6 +131,9 @@ public final class TreeTracker implements Disposable {
     public void dispose() {
         UIUtil.invokeAndWaitIfNeeded(() -> {
             List.copyOf(bindings.keySet()).forEach(this::detach);
+            pushBindings.values().forEach(PushBinding::close);
+            pushBindings.clear();
+            pushCaches.clear();
             hiddenCounts.clear();
             readers.clear();
         });

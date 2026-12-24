@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static dev.changetreestats.TreeTestFixture.textFile;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -24,6 +26,102 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TreeSnapshotTest {
     private final EmptyProgressIndicator progress = new EmptyProgressIndicator(ModalityState.nonModal());
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+            "символьная ревизия, false, 1",
+            "повторяющийся ключ, true, 2"
+    })
+    void retriesUncachedPushFilesOnFirstLoad(String scenario, boolean duplicate, int added) {
+        var revision = new GitText(duplicate ? "a".repeat(40) : "HEAD");
+        revision.missingReads = 1;
+        var root = ChangesBrowserNode.createRoot();
+        root.add(new Node<>(new Change(null, revision)));
+        if (duplicate) {
+            root.add(new Node<>(new Change(null, new GitText("a".repeat(40)))));
+        }
+        var snapshot = new TreeSnapshot(null, root, StatsView.PUSH_FILES);
+        var counts = snapshot.calculate(progress, Map.of(), new PushCache());
+        assertEquals(new LineStats(added, 0), counts.rows().get(root));
+        assertEquals(2, revision.reads);
+    }
+
+    @Test
+    void hidesOnlyIncompletePushTotalsUntilTheRevisionRecovers() {
+        var cache = new PushCache();
+        var missing = new GitText("a".repeat(40));
+        missing.text = null;
+        var available = new SimpleContentRevision("one\ntwo", textFile("/a.txt"), new GitRevisionNumber("b".repeat(40)));
+        var folder = new Node<>("folder");
+        var good = new Node<>(new Change(null, available));
+        folder.add(good);
+        folder.add(new Node<>(new Change(null, missing)));
+        var root = ChangesBrowserNode.createRoot();
+        root.add(folder);
+        var snapshot = new TreeSnapshot(null, root, StatsView.PUSH_FILES);
+        var partial = snapshot.calculate(progress, Map.of(), cache);
+        assertNull(partial.rows().get(root));
+        assertNull(partial.rows().get(folder));
+        assertEquals(new LineStats(2, 0), partial.rows().get(good));
+
+        var preview = new TreePreview(null, root, StatsView.PUSH_FILES, partial.files(), cache);
+        assertNull(preview.rows().get(folder));
+        missing.text = "three\nfour";
+        var restored = preview.snapshot().calculate(progress, partial.files(), cache);
+        assertEquals(new LineStats(4, 0), restored.rows().get(folder));
+        assertEquals(new LineStats(4, 0), restored.rows().get(root));
+    }
+
+    @Test
+    void restoresTheSharedPushPreviewWhenADuplicateIsRemoved() {
+        var cache = new PushCache();
+        var revision = new GitText("a".repeat(40));
+        var change = new Change(null, revision);
+        cache.compare(change, progress);
+        var root = ChangesBrowserNode.createRoot();
+        var file = new Node<>(change);
+        var duplicate = new Node<>(change);
+        var third = new Node<>(change);
+        root.add(file);
+        root.add(duplicate);
+        root.add(third);
+        var preview = new TreePreview(null, root, StatsView.PUSH_FILES, Map.of(), cache);
+        assertNull(preview.rows().get(file));
+        assertNull(preview.rows().get(root));
+        root.remove(file);
+        assertTrue(preview.changeChildren(root, new Object[] {file}, false));
+        assertNull(preview.rows().get(root));
+        root.remove(duplicate);
+        boolean updated = preview.changeChildren(root, new Object[] {duplicate}, false);
+        assertTrue(updated);
+        assertEquals(new LineStats(1, 0), preview.rows().get(third));
+        assertEquals(new LineStats(1, 0), preview.rows().get(root));
+        assertEquals(1, revision.reads);
+    }
+
+    @Test
+    void keepsAMissingPushPreviewStableIfTheReadFinishesBetweenEvents() {
+        var cache = new PushCache();
+        var revision = new GitText("a".repeat(40));
+        var change = new Change(null, revision);
+        var root = ChangesBrowserNode.createRoot();
+        var file = new Node<>(change);
+        root.add(file);
+        var preview = new TreePreview(null, root, StatsView.PUSH_FILES, Map.of(), cache);
+
+        cache.compare(change, progress);
+        var duplicate = new Node<>(change);
+        root.add(duplicate);
+        assertTrue(preview.changeChildren(root, new Object[] {duplicate}, true));
+        assertNull(preview.rows().get(duplicate));
+        root.remove(file);
+        assertTrue(preview.changeChildren(root, new Object[] {file}, false));
+        assertNull(preview.rows().get(root));
+
+        var counts = preview.snapshot().calculate(progress, Map.of(), cache);
+        assertEquals(new LineStats(1, 0), counts.rows().get(root));
+        assertEquals(1, revision.reads);
+    }
 
     @Test
     void indexesEachLocalRowOnceEvenWhenBothSidesUseTheSamePath() {
@@ -490,6 +588,7 @@ class TreeSnapshotTest {
     private static final class GitText extends SimpleContentRevision {
         String text = "original";
         int reads;
+        int missingReads;
 
         GitText(String id) {
             super("", textFile("/sample.txt"), new GitRevisionNumber(id));
@@ -498,7 +597,7 @@ class TreeSnapshotTest {
         @Override
         public String getContent() {
             reads++;
-            return text;
+            return reads <= missingReads ? null : text;
         }
     }
 

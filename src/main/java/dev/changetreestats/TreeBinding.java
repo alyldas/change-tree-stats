@@ -1,5 +1,6 @@
 package dev.changetreestats;
 
+import com.intellij.openapi.application.ModalityState;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vcs.changes.ui.ChangesBrowserNode;
 import com.intellij.openapi.vcs.changes.ui.ChangesTree;
@@ -31,6 +32,7 @@ final class TreeBinding extends TreeModelAdapter {
     private final JTree tree;
     private final Project project;
     private final StatsView view;
+    private final PushCache pushCache;
     private final Timer debounce = new Timer(DELAY_MS, event -> calculate());
     private final RendererBinding presentation;
     private final PropertyChangeListener modelListener = this::modelReplaced;
@@ -53,8 +55,8 @@ final class TreeBinding extends TreeModelAdapter {
     private final BitSet retriedRows = new BitSet();
 
     TreeBinding(ChangesTree tree, StatsView view, Map<TreeChange.Key, RevisionStats> lastFiles,
-            TreeCalculationQueue.Readers readers) {
-        this(tree, tree.getProject(), view, view::acceptsRenderer, StatsSettings.options(), lastFiles, readers);
+            TreeCalculationQueue.Readers readers, PushCache pushCache) {
+        this(tree, tree.getProject(), view, view::acceptsRenderer, StatsSettings.options(), lastFiles, readers, pushCache);
     }
 
     TreeBinding(
@@ -64,11 +66,14 @@ final class TreeBinding extends TreeModelAdapter {
             Predicate<TreeCellRenderer> isNative,
             StatsSettings.Options options,
             Map<TreeChange.Key, RevisionStats> lastFiles,
-            TreeCalculationQueue.Readers readers) {
+            TreeCalculationQueue.Readers readers,
+            PushCache pushCache) {
         this.tree = tree;
+        this.pushCache = pushCache;
         this.project = project;
         this.view = view;
-        calculations = new TreeCalculationQueue(project, readers, this::publishEdits);
+        var modality = view == StatsView.PUSH_FILES ? ModalityState.stateForComponent(tree) : null;
+        calculations = new TreeCalculationQueue(project, readers, modality, this::publishEdits);
         this.lastFiles = lastFiles;
         presentation = new RendererBinding(tree, isNative, options, this::reloadModel);
         debounce.setRepeats(false);
@@ -172,7 +177,8 @@ final class TreeBinding extends TreeModelAdapter {
         }
         snapshot = null;
         var root = visibleRoot();
-        preview = root == null || lastFiles.isEmpty() ? null : new TreePreview(project, root, view, lastFiles);
+        boolean hasPreview = !lastFiles.isEmpty() || (pushCache != null && !pushCache.isEmpty());
+        preview = root != null && hasPreview ? new TreePreview(project, root, view, lastFiles, pushCache) : null;
         if (root != null) {
             presentation.preview(preview == null ? Map.of() : preview.rows());
         }
@@ -247,7 +253,7 @@ final class TreeBinding extends TreeModelAdapter {
         var input = snapshot;
         var previous = lastFiles;
         pending.clear();
-        job = calculations.add(progress -> input.calculate(progress, previous), this::publishSnapshot);
+        job = calculations.add(progress -> input.calculate(progress, previous, pushCache), this::publishSnapshot);
         calculations.start();
     }
 

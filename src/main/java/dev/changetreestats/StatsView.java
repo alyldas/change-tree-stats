@@ -22,6 +22,8 @@ public enum StatsView {
     STAGING("Git staging area"),
     SHELF("Shelf and Stashes"),
     GITLAB_MERGE_REQUESTS("GitLab Merge Requests"),
+    PUSH_COMMITS("Push — Commits"),
+    PUSH_FILES("Push — Files"),
     OTHER("Other VCS change trees"),
     PROJECT("Project");
 

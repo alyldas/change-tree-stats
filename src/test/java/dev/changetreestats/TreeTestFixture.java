@@ -4,6 +4,7 @@ import com.intellij.mock.MockApplication;
 import com.intellij.mock.MockProject;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.application.ModalityState;
 import com.intellij.openapi.fileTypes.FileType;
 import com.intellij.openapi.fileTypes.PlainTextFileType;
 import com.intellij.openapi.progress.ProcessCanceledException;
@@ -53,6 +54,7 @@ abstract class TreeTestFixture {
     TreeBinding binding;
     private final TreeCalculationQueue.Readers readers = new TreeCalculationQueue.Readers();
     final AtomicInteger jobs = new AtomicInteger();
+    final AtomicInteger modalPublications = new AtomicInteger();
     int keys;
     final Set<Object> rendered = new HashSet<>();
 
@@ -69,6 +71,12 @@ abstract class TreeTestFixture {
                         cancelled.countDown();
                     }
                 });
+            }
+
+            @Override
+            public void invokeLater(Runnable action, ModalityState state, Condition<?> expired) {
+                modalPublications.incrementAndGet();
+                invokeLater(action, expired);
             }
 
             @Override
@@ -109,7 +117,7 @@ abstract class TreeTestFixture {
     void attach(Map<TreeChange.Key, RevisionStats> saved) {
         var options = new StatsSettings.Options();
         options.useCustomColors = true;
-        binding = new TreeBinding(tree, project, StatsView.COMMIT, unused -> true, options, saved, readers);
+        binding = new TreeBinding(tree, project, StatsView.COMMIT, unused -> true, options, saved, readers, null);
         tree.expandRow(0);
     }
 

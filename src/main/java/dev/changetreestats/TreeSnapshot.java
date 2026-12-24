@@ -31,7 +31,7 @@ final class TreeSnapshot {
     }
 
     private final Project project;
-    private final boolean staging;
+    private final StatsView view;
     private final List<Entry> entries;
     private int fileCount;
     private final Map<String, List<Integer>> localRows = new HashMap<>();
@@ -45,7 +45,7 @@ final class TreeSnapshot {
     TreeSnapshot(Project project, ChangesBrowserNode<?> root, StatsView view, int size,
             FileResolver resolver) {
         this.project = project;
-        staging = view == StatsView.STAGING;
+        this.view = view;
         entries = new ArrayList<>(size);
         capture(root, -1, false, resolver);
     }
@@ -106,7 +106,7 @@ final class TreeSnapshot {
         if (index == null) {
             return RowUpdate.REBUILD;
         }
-        boolean recount = staging;
+        boolean recount = view == StatsView.STAGING;
         Set<String> paths = null;
         for (Object child : children) {
             var entry = index.get(child);
@@ -119,7 +119,7 @@ final class TreeSnapshot {
                 continue;
             }
             var file = entry.file();
-            if (counts == null ? immutable(file) : counts.reusable.get(entry.index())) {
+            if (counts == null ? immutablePair(file) != null : counts.reusable.get(entry.index())) {
                 continue;
             }
             if (!(file.before() instanceof CurrentContentRevision || file.after() instanceof CurrentContentRevision)) {
@@ -142,8 +142,8 @@ final class TreeSnapshot {
         return paths == null ? RowUpdate.LABELS : new RowUpdate(false, paths);
     }
 
-    private boolean immutable(TreeChange file) {
-        return !staging && file.key() instanceof RevisionPair pair && pair.immutable();
+    private RevisionPair immutablePair(TreeChange file) {
+        return view != StatsView.STAGING && file.key() instanceof RevisionPair pair && pair.immutable() ? pair : null;
     }
 
     private boolean unchanged(Entry entry) {
@@ -205,11 +205,11 @@ final class TreeSnapshot {
             totals = new RowTotal[size];
         }
 
-        private void addRow(Entry entry, LineStats fileCounts) {
+        private void addRow(Entry entry, LineStats fileCounts, boolean missing) {
             // Children come first. Only parents need an accumulator.
             var total = totals[entry.index()];
             if (total != null) {
-                total.addFile(fileCounts, false);
+                total.addFile(fileCounts, missing);
             }
             RowTotal.display(entry.node(), total == null ? fileCounts : total.counts(), rows, null);
             int parent = entry.parent();
@@ -220,7 +220,7 @@ final class TreeSnapshot {
                 totals[parent] = new RowTotal();
             }
             if (total == null) {
-                totals[parent].addFile(fileCounts, false);
+                totals[parent].addFile(fileCounts, missing);
             } else {
                 totals[parent].add(total);
             }
@@ -240,6 +240,10 @@ final class TreeSnapshot {
     }
 
     Counts calculate(ProgressIndicator progress, Map<TreeChange.Key, RevisionStats> previous) {
+        return calculate(progress, previous, null);
+    }
+
+    Counts calculate(ProgressIndicator progress, Map<TreeChange.Key, RevisionStats> previous, PushCache pushCache) {
         var occurrences = indexNodes(progress);
         var shelves = new ShelfPatches(project, progress);
         var counts = new Counts(entries.size(), occurrences.size());
@@ -248,22 +252,29 @@ final class TreeSnapshot {
             Entry entry = entries.get(i);
             var file = entry.file();
             if (file == null) {
-                counts.addRow(entry, null);
+                counts.addRow(entry, null, false);
                 continue;
             }
             boolean unique = occurrences.get(file.key()) == 1;
-            boolean reusable = unique && immutable(file);
+            var pair = unique ? immutablePair(file) : null;
             var cached = unique ? previous.get(file.key()) : null;
-            var result = reusable && cached != null && cached.status() == RevisionStats.Status.READY
-                    ? cached : file.count(shelves, progress, cached != null && cached.counts() != null);
-            if (reusable && result.status() == RevisionStats.Status.READY) {
+            RevisionStats result;
+            if (pair != null && cached != null && cached.status() == RevisionStats.Status.READY) {
+                result = cached;
+            } else if (pair != null && pushCache != null) {
+                result = pushCache.compareImmutable(pair, file.before(), file.after(), progress);
+            } else {
+                boolean retry = view == StatsView.PUSH_FILES || (cached != null && cached.counts() != null);
+                result = file.count(shelves, progress, retry);
+            }
+            if (pair != null && result.status() == RevisionStats.Status.READY) {
                 counts.reusable.set(i);
             }
             if (unique) {
                 counts.files.put(file.key(), result);
             }
             counts.own[i] = result;
-            counts.addRow(entry, result.counts());
+            counts.addRow(entry, result.counts(), result.awaitingCounts(view));
         }
         return counts;
     }
@@ -296,7 +307,7 @@ final class TreeSnapshot {
         // The full pass indexed only unique comparisons. Never cache an ambiguous row.
         counts.files.replace(file.key(), next);
         var after = next.counts();
-        int missing = Boolean.compare(next.awaitingCounts(), previous.awaitingCounts());
+        int missing = Boolean.compare(next.awaitingCounts(view), previous.awaitingCounts(view));
         if (missing == 0 && Objects.equals(before, after)) {
             return;
         }
