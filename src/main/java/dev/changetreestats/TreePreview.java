@@ -16,7 +16,8 @@ final class TreePreview {
     private final StatsView view;
     private final MergeRequestSupport review;
     private final Map<TreeChange.Key, RevisionStats> files;
-    private final Map<TreeChange.Key, Set<Branch>> matches;
+    private final PushCache pushCache;
+    private final Map<TreeChange.Key, Branch> matches;
     private final ChangesBrowserNode<?> root;
     private final Map<ChangesBrowserNode<?>, Branch> branches;
     private final Map<ChangesBrowserNode<?>, LineStats> rows;
@@ -25,14 +26,20 @@ final class TreePreview {
 
     TreePreview(
             Project project, ChangesBrowserNode<?> root, StatsView view, Map<TreeChange.Key, RevisionStats> files) {
+        this(project, root, view, files, null);
+    }
+
+    TreePreview(Project project, ChangesBrowserNode<?> root, StatsView view,
+            Map<TreeChange.Key, RevisionStats> files, PushCache pushCache) {
         this.project = project;
         this.view = view;
         this.review = MergeRequestSupport.forView(view);
         this.files = files;
+        this.pushCache = pushCache;
         this.root = root;
         int size = root.getChildCount() + 1;
         branches = new IdentityHashMap<>(size);
-        matches = HashMap.newHashMap(Math.min(size, files.size()));
+        matches = HashMap.newHashMap(pushCache == null ? Math.min(size, files.size()) : size);
         rows = new IdentityHashMap<>(Math.min(size, files.size()));
         visit(root, false);
     }
@@ -90,12 +97,8 @@ final class TreePreview {
         var branch = new Branch(node, file, unversioned);
         branches.put(node, branch);
         if (file != null) {
-            var result = files.get(file.key());
-            if (result == null || result.awaitingCounts()) {
-                branch.setFile(null, true);
-            } else {
-                match(branch, result.counts());
-            }
+            match(branch);
+            branch.display();
         }
         for (int i = 0; i < node.getChildCount(); i++) {
             if (node.getChildAt(i) instanceof ChangesBrowserNode<?> child) {
@@ -105,34 +108,63 @@ final class TreePreview {
         return branch;
     }
 
-    private void match(Branch branch, LineStats counts) {
+    private void match(Branch branch) {
         var key = branch.file.key();
-        var group = matches.putIfAbsent(key, Set.of(branch));
-        if (group == null) {
-            branch.setFile(counts, false);
+        var first = matches.getOrDefault(key, branch);
+        if (first == branch) {
+            var result = files.get(key);
+            if (pushCache != null && (result == null || result.status() == RevisionStats.Status.UNAVAILABLE)) {
+                result = pushCache.preview(key);
+            }
+            if (result != null && !result.awaitingCounts(view)) {
+                matches.put(key, branch);
+                branch.own = result.counts();
+                branch.addFile(branch.own, false);
+                return;
+            }
+            // A shared read may finish between model events. Keep a miss for this batch.
+            if (pushCache != null) {
+                matches.put(key, null);
+            }
+        } else if (first != null) {
+            if (first.duplicates == null) {
+                first.replaceFile(first.own, null, 1);
+                first.duplicates = new HashSet<>();
+                first.duplicates.add(first);
+            }
+            first.duplicates.add(branch);
+        }
+        branch.addFile(null, true);
+    }
+
+    private void unmatch(Branch branch) {
+        var key = branch.file.key();
+        var first = matches.get(key);
+        if (first == null) {
             return;
         }
-        // Only duplicate keys need a mutable set. Hide the first match as soon as a second arrives.
-        if (group.size() == 1) {
-            var first = group.iterator().next();
-            first.replaceFile(counts, null, 1);
-            group = new HashSet<>(group);
-            matches.put(key, group);
+        var group = first.duplicates;
+        if (group == null) {
+            matches.remove(key);
+            return;
         }
-        group.add(branch);
-        branch.setFile(null, true);
+        group.remove(branch);
+        if (branch == first) {
+            first = group.iterator().next();
+            first.own = branch.own;
+            first.duplicates = group;
+            matches.put(key, first);
+        }
+        if (group.size() == 1) {
+            first.duplicates = null;
+            first.replaceFile(null, first.own, -1);
+        }
     }
 
     private void forget(ChangesBrowserNode<?> node) {
         var branch = branches.remove(node);
         if (branch.file != null) {
-            var key = branch.file.key();
-            var group = matches.get(key);
-            if (group != null && group.size() == 1) {
-                matches.remove(key);
-            } else if (group != null && group.remove(branch) && group.size() == 1) {
-                group.iterator().next().replaceFile(null, files.get(key).counts(), -1);
-            }
+            unmatch(branch);
         }
         for (int i = 0; i < node.getChildCount(); i++) {
             if (node.getChildAt(i) instanceof ChangesBrowserNode<?> child) {
@@ -150,6 +182,8 @@ final class TreePreview {
         final boolean unversioned;
         final int created = batch;
         Branch parent;
+        LineStats own;
+        Set<Branch> duplicates;
 
         Branch(ChangesBrowserNode<?> node, TreeChange file, boolean unversioned) {
             this.node = node;
@@ -160,11 +194,6 @@ final class TreePreview {
         void attach(Branch child) {
             child.parent = this;
             propagate(child);
-        }
-
-        void setFile(LineStats counts, boolean pending) {
-            addFile(counts, pending);
-            display();
         }
 
         // A duplicate hides a previously unique file. Removing it restores the same contribution.

@@ -1,6 +1,5 @@
 package dev.changetreestats;
 
-import com.intellij.openapi.vcs.changes.ui.ChangesBrowserNode;
 import java.awt.FontMetrics;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
@@ -13,6 +12,7 @@ import javax.swing.JTree;
 import javax.swing.event.TreeModelEvent;
 import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.TreeCellRenderer;
+import javax.swing.tree.TreeNode;
 
 /** Share the Swing renderer slot with the IDE and other plugins. All calls run on the EDT. */
 final class RendererBinding implements PropertyChangeListener {
@@ -25,7 +25,7 @@ final class RendererBinding implements PropertyChangeListener {
     private final StatsSettings.Options options;
     private LineStyle style;
     private StatsRenderer installed;
-    private ChangesBrowserNode<?> resizing;
+    private TreeNode resizing;
     private boolean closed;
 
     RendererBinding(
@@ -45,13 +45,16 @@ final class RendererBinding implements PropertyChangeListener {
         return (installed != null && current == installed) || isNative.test(current);
     }
 
-    void refreshSettings() {
+    // Only enabling previously hidden totals may require additional comparisons.
+    boolean refreshSettings() {
+        var before = style;
         if (installed != null) {
             update(installed.rows(), false);
         }
+        return before != null && !before.showFolderTotals() && style.showFolderTotals();
     }
 
-    void preview(Map<ChangesBrowserNode<?>, LineStats> rows) {
+    void preview(Map<? extends TreeNode, LineStats> rows) {
         if (installed != null && installed.sameCounts(rows)) {
             installed.update(rows, style);
             tree.repaint();
@@ -69,7 +72,7 @@ final class RendererBinding implements PropertyChangeListener {
         resizeChangedRows(preview.previous(), false);
     }
 
-    private boolean needsResize(ChangesBrowserNode<?> node, LineStats before, LineStats after, FontMetrics metrics) {
+    private boolean needsResize(TreeNode node, LineStats before, LineStats after, FontMetrics metrics) {
         if (Objects.equals(before, after)) {
             return false;
         }
@@ -92,7 +95,7 @@ final class RendererBinding implements PropertyChangeListener {
         return metrics.stringWidth(Long.toString(before)) == metrics.stringWidth(Long.toString(after));
     }
 
-    void update(Map<ChangesBrowserNode<?>, LineStats> totals) {
+    void update(Map<? extends TreeNode, LineStats> totals) {
         update(totals, false);
     }
 
@@ -106,20 +109,20 @@ final class RendererBinding implements PropertyChangeListener {
         return children.length == 1 && children[0] == resizing;
     }
 
-    void rowsChanged(Map<ChangesBrowserNode<?>, LineStats> previous) {
+    void rowsChanged(Map<? extends TreeNode, LineStats> previous) {
         if (installed != null && !previous.isEmpty()) {
             resizeChangedRows(previous, false);
             tree.repaint();
         }
     }
 
-    private void resizeChangedRows(Map<ChangesBrowserNode<?>, LineStats> previous, boolean full) {
+    private void resizeChangedRows(Map<? extends TreeNode, LineStats> previous, boolean full) {
         var totals = installed.rows();
         if (previous == totals) {
             return;
         }
         var metrics = tree.getFontMetrics(tree.getFont());
-        List<ChangesBrowserNode<?>> rows = new ArrayList<>();
+        List<TreeNode> rows = new ArrayList<>();
         int retained = 0;
         for (var entry : previous.entrySet()) {
             var node = entry.getKey();
@@ -149,7 +152,7 @@ final class RendererBinding implements PropertyChangeListener {
         resizeRows(rows);
     }
 
-    private void resizeRows(List<ChangesBrowserNode<?>> rows) {
+    private void resizeRows(List<TreeNode> rows) {
         if (rows.isEmpty()) {
             return;
         }
@@ -168,7 +171,7 @@ final class RendererBinding implements PropertyChangeListener {
         }
     }
 
-    private void update(Map<ChangesBrowserNode<?>, LineStats> totals, boolean resetLayout) {
+    private void update(Map<? extends TreeNode, LineStats> totals, boolean resetLayout) {
         if (closed || !canDecorate()) {
             return;
         }

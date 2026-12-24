@@ -1,6 +1,5 @@
 package dev.changetreestats;
 
-import com.intellij.openapi.vcs.changes.ui.ChangesBrowserNode;
 import com.intellij.ui.SimpleColoredComponent;
 import com.intellij.util.ui.UIUtil;
 import java.awt.Component;
@@ -8,18 +7,19 @@ import java.util.Map;
 import javax.swing.JComponent;
 import javax.swing.JTree;
 import javax.swing.tree.TreeCellRenderer;
+import javax.swing.tree.TreeNode;
 
 /** Appends counts to the label prepared by the native renderer, preserving icons and checkboxes. */
 final class StatsRenderer implements TreeCellRenderer {
     final TreeCellRenderer delegate;
-    private Map<ChangesBrowserNode<?>, LineStats> totals;
+    private Map<? extends TreeNode, LineStats> totals;
     private LineStyle style;
     private Component lastCell;
     private SimpleColoredComponent label;
 
     StatsRenderer(
             TreeCellRenderer delegate,
-            Map<ChangesBrowserNode<?>, LineStats> totals,
+            Map<? extends TreeNode, LineStats> totals,
             LineStyle style) {
         this.delegate = delegate;
         this.totals = totals;
@@ -54,7 +54,7 @@ final class StatsRenderer implements TreeCellRenderer {
         return cell;
     }
 
-    Map<ChangesBrowserNode<?>, LineStats> rows() {
+    Map<? extends TreeNode, LineStats> rows() {
         return totals;
     }
 
@@ -64,7 +64,7 @@ final class StatsRenderer implements TreeCellRenderer {
         label = null;
     }
 
-    boolean update(Map<ChangesBrowserNode<?>, LineStats> next, LineStyle nextStyle) {
+    boolean update(Map<? extends TreeNode, LineStats> next, LineStyle nextStyle) {
         boolean layoutChanged = style.showFolderTotals() != nextStyle.showFolderTotals()
                 || style.showZeroCounts() != nextStyle.showZeroCounts();
         totals = next;
@@ -72,7 +72,7 @@ final class StatsRenderer implements TreeCellRenderer {
         return layoutChanged;
     }
 
-    boolean sameCounts(Map<ChangesBrowserNode<?>, LineStats> next) {
+    boolean sameCounts(Map<? extends TreeNode, LineStats> next) {
         if (next == totals) {
             return true;
         }

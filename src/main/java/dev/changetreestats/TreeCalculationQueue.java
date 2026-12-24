@@ -1,6 +1,7 @@
 package dev.changetreestats;
 
 import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.application.ModalityState;
 import com.intellij.openapi.progress.EmptyProgressIndicator;
 import com.intellij.openapi.progress.ProcessCanceledException;
 import com.intellij.openapi.progress.ProgressIndicator;
@@ -17,11 +18,13 @@ final class TreeCalculationQueue {
     private final Project project;
     private final Runnable flush;
     private final Readers readers;
+    private final ModalityState modality;
     private final ArrayList<Runnable> completed = new ArrayList<>();
 
-    TreeCalculationQueue(Project project, Readers readers, Runnable flush) {
+    TreeCalculationQueue(Project project, Readers readers, ModalityState modality, Runnable flush) {
         this.project = project;
         this.readers = readers;
+        this.modality = modality;
         this.flush = flush;
     }
 
@@ -31,11 +34,16 @@ final class TreeCalculationQueue {
         return request;
     }
 
+    // A provider can stay blocked after cancellation. Release its shared comparison immediately.
+    static final class ReadProgress extends EmptyProgressIndicator {
+        volatile Runnable onCancel;
+    }
+
     // The queued work doubles as its cancellation handle. Only running reads need an indicator.
     final class Read<T> implements Runnable {
         private final Function<ProgressIndicator, T> compute;
         private final BiConsumer<Read<T>, T> publish;
-        private EmptyProgressIndicator progress;
+        private ReadProgress progress;
         private boolean cancelled;
         private boolean interrupted;
 
@@ -48,6 +56,10 @@ final class TreeCalculationQueue {
             cancelled = true;
             if (progress != null) {
                 progress.cancel();
+                var release = progress.onCancel;
+                if (release != null) {
+                    release.run();
+                }
             }
         }
 
@@ -63,7 +75,7 @@ final class TreeCalculationQueue {
                     if (cancelled) {
                         return;
                     }
-                    progress = new EmptyProgressIndicator();
+                    progress = new ReadProgress();
                 }
                 result = ProgressManager.getInstance().runProcess(() -> compute.apply(progress), progress);
             } catch (ProcessCanceledException stopped) {
@@ -134,7 +146,13 @@ final class TreeCalculationQueue {
                 return;
             }
         }
-        ApplicationManager.getApplication().invokeLater(this::publish, project.getDisposed());
+        // A non-modal callback would wait for the Push dialog to close.
+        var app = ApplicationManager.getApplication();
+        if (modality == null) {
+            app.invokeLater(this::publish, project.getDisposed());
+        } else {
+            app.invokeLater(this::publish, modality, project.getDisposed());
+        }
     }
 
     private void publish() {

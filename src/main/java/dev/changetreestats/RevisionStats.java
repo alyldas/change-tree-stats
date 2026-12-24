@@ -19,8 +19,9 @@ record RevisionStats(LineStats counts, Status status) {
     private static final RevisionStats SKIPPED = new RevisionStats(null, Status.SKIPPED);
     private static final RevisionStats UNAVAILABLE = new RevisionStats(null, Status.UNAVAILABLE);
 
-    boolean awaitingCounts() {
-        return status == Status.PENDING && counts == null;
+    boolean awaitingCounts(StatsView view) {
+        return (status == Status.PENDING && counts == null)
+                || (status == Status.UNAVAILABLE && (view == StatsView.PUSH_FILES || view == StatsView.PUSH_COMMITS));
     }
 
     static RevisionStats pending(LineStats preview) {

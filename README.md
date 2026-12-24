@@ -21,6 +21,8 @@ Git is required. GitLab is optional. When GitLab is enabled, the plugin also sho
 | --- | --- |
 | Project | Local changes to tracked files, relative to their VCS base. |
 | Commit | Full file changes, independent of selected checkboxes or partial commit hunks. |
+| Push — Commits | Each outgoing commit and the combined diff for each repository. The total appears once the full list of commits is loaded. |
+| Push — Files | Files and folders in the comparison selected in Push Commits. |
 | Compare with Working Tree | The two revisions displayed by the IDE. **Swap branches** reverses the counts. |
 | Git Log | Files changed in the selected comparison or commit. |
 | GitLab Merge Requests | Added and deleted lines for the whole merge request or the selected commit, using Git revisions available locally. |
@@ -56,6 +58,8 @@ After the initial calculation, each affected row has its own 350 ms delay. [Tree
 [TreePreview](src/main/java/dev/changetreestats/TreePreview.java) checks the structure of each replacement model before Swing measures its rows. It restores counts for unique matches and hides incomplete folder totals. During a batch of insertions and removals it updates the affected branches and their ancestors. The final snapshot reuses the comparisons resolved for the preview. A replacement native renderer picks up the current counts before its first paint.
 [RowTotal](src/main/java/dev/changetreestats/RowTotal.java) accumulates counts for parent rows. Leaves use their file counts directly. During a refresh the previous counts stay visible while the worker retries an unavailable side once. A persistent failure leaves that file out of the total.
 Comparisons identified by full Git object IDs reuse their results. A model rebuild reads working files and the staging area again and retries unavailable revisions. For comparisons of at least 8,192 characters on each side, the diff can skip matching blocks of complete lines. Workers check for cancellation between revision reads, during line processing and on either side of the IDE diff call.
+
+In Push Commits, both panes share [one cache](src/main/java/dev/changetreestats/PushCache.java) for immutable Git comparisons while the dialog is open. Returning to a selection restores cached counts before the first paint. An unavailable revision gets one retry. If it is still missing, both panes hide affected totals until the next model refresh. Updating a repository keeps other repositories’ rows intact.
 
 [ShelfPatches](src/main/java/dev/changetreestats/ShelfPatches.java) indexes each shelf patch once per calculation.
 [FileUpdates](src/main/java/dev/changetreestats/FileUpdates.java) shares document and file system listeners between visible change trees and cached Project rows. The last consumer releases both listeners.

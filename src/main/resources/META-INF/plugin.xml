@@ -12,6 +12,7 @@
         <ul>
             <li><b>Project</b> — see local changes to tracked files, including unsaved edits.</li>
             <li><b>Commit</b> — see the full changes in each file, even when you select only part of it for a commit.</li>
+            <li><b>Push Commits</b> — inspect outgoing commits, repository totals and the selected files and folders.</li>
             <li><b>Git Log and Compare with Working Tree</b> — inspect a commit or compare a branch with your working tree.</li>
             <li><b>GitLab Merge Requests</b> — review the entire merge request or a single commit.</li>
             <li><b>Git Staging Area</b> — see staged and unstaged changes separately.</li>
