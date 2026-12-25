@@ -1,5 +1,6 @@
 package dev.changetreestats;
 
+import com.intellij.codeInsight.intention.preview.IntentionPreviewUtils;
 import com.intellij.mock.MockApplication;
 import com.intellij.mock.MockFileDocumentManagerImpl;
 import com.intellij.mock.MockProject;
@@ -10,6 +11,7 @@ import com.intellij.openapi.editor.event.DocumentListener;
 import com.intellij.openapi.editor.event.MockDocumentEvent;
 import com.intellij.openapi.editor.impl.DocumentImpl;
 import com.intellij.openapi.editor.impl.EditorFactoryImpl;
+import com.intellij.openapi.editor.impl.ImaginaryEditor;
 import com.intellij.openapi.editor.impl.event.EditorEventMulticasterImpl;
 import com.intellij.openapi.fileEditor.FileDocumentManager;
 import com.intellij.openapi.fileTypes.FileType;
@@ -85,6 +87,20 @@ class ProjectFileStatsTest {
         cacheFiles(1);
         updates.documentChanged(new MockDocumentEvent(new DocumentImpl("text"), 0));
         updates.after(List.of(new MissingFileEvent()));
+    }
+
+    @Test
+    void ignoresIntentionPreviewInBothViews() {
+        var changes = cacheFiles(1);
+        var file = changes.keySet().iterator().next();
+        var paths = new ArrayList<Set<String>>();
+        updates.watchTrees(paths::add);
+        var document = FileDocumentManager.getInstance().getDocument(file);
+        var event = new MockDocumentEvent(document, 0);
+        var editor = new ImaginaryEditor(project, document);
+        IntentionPreviewUtils.previewSession(editor, () -> updates.documentChanged(event));
+        assertTrue(paths.isEmpty());
+        assertSame(changes.get(file), cachedChange(file));
     }
 
     @Test
