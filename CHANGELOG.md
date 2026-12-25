@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.7
+
+- Fixed an error when previewing PHP quick fixes such as “Surround with try/catch” in PhpStorm.
+
 ## 0.2.6
 
 - Added counts of inserted and deleted lines to outgoing commits, files and folders in Push Commits.

@@ -1,5 +1,6 @@
 package dev.changetreestats;
 
+import com.intellij.codeInsight.intention.preview.IntentionPreviewUtils;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.components.Service;
 import com.intellij.openapi.editor.EditorFactory;
@@ -53,6 +54,9 @@ public final class FileUpdates implements Disposable, DocumentListener, BulkFile
 
     @Override
     public void documentChanged(DocumentEvent event) {
+        if (IntentionPreviewUtils.isIntentionPreviewActive()) {
+            return;
+        }
         var file = FileDocumentManager.getInstance().getFile(event.getDocument());
         if (file == null) {
             return;
